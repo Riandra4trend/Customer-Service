@@ -2,7 +2,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import type { Role } from '../lib/api/types';
 import { AuthProvider } from '../lib/auth/AuthProvider';
 import { sessionStore } from '../lib/auth/session';
@@ -30,6 +30,12 @@ function renderApp(path: string, lang: 'id' | 'en' = 'en') {
   );
   return router;
 }
+
+// Routes load their feature lazily. The first import of a feature transforms a hundred-odd modules in jsdom
+// (2-3 s cold, longer than findBy's 1 s), so load them once up front: tests then wait for rendering only.
+beforeAll(async () => {
+  await Promise.all([import('../features/chat'), import('../features/crm'), import('../features/cms'), import('../features/ops')]);
+}, 60_000);
 
 const demoAccounts = {
   password: 'Demo123!',
@@ -99,6 +105,80 @@ describe('routing and guards', () => {
     expect(postLoginPath(agent, '/ops')).toBe('/crm');
     expect(postLoginPath(agent, '//evil')).toBe('/crm');
     expect(postLoginPath(makeUser('CUSTOMER'), null)).toBe('/');
+  });
+});
+
+describe('knowledge base (CMS) routes', () => {
+  const documents = {
+    documents: [
+      {
+        id: 'doc_refund',
+        slug: 'refund-policy',
+        title: 'Kebijakan Pengembalian Barang dan Dana',
+        doc_type: 'POLICY',
+        audience: 'PUBLIC',
+        status: 'ACTIVE',
+        requires_approval: true,
+        tags: ['refund'],
+        source_url: null,
+        category: { slug: 'refund', name: 'Refund' },
+        version_count: 2,
+        pending_review: 0,
+        published_version: null,
+        latest_version: null,
+        updated_at: '2026-10-06T08:00:00+00:00',
+      },
+    ],
+  };
+  const ruleSet = (patch: Record<string, unknown>) => ({
+    id: 'prs_1',
+    policy_key: 'refund',
+    version_label: '3.1',
+    status: 'ACTIVE',
+    rules: {},
+    linked_document_slug: 'refund-policy',
+    created_by: 'seed',
+    approved_by: 'seed',
+    effective_from: '2026-08-01T00:00:00+00:00',
+    created_at: '2026-08-01T00:00:00+00:00',
+    ...patch,
+  });
+  const policies = {
+    policies: [ruleSet({}), ruleSet({ id: 'prs_2', version_label: '3.2', status: 'DRAFT', rules: { photo_required_above: 75000 }, created_by: 'usr_supervisor', approved_by: null })],
+  };
+  function cmsApi() {
+    return mockFetch((url) => {
+      if (url.pathname === '/api/cms/documents') return jsonResponse(documents);
+      if (url.pathname === '/api/cms/categories') return jsonResponse({ categories: [] });
+      if (url.pathname === '/api/cms/policies') return jsonResponse(policies);
+      return undefined;
+    });
+  }
+
+  it('renders the library inside the section navigation, and every section is a page', async () => {
+    cmsApi();
+    signInAs('KNOWLEDGE_MANAGER');
+    const router = renderApp('/cms');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Knowledge documents' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Kebijakan Pengembalian Barang dan Dana' })).toHaveAttribute('href', '/cms/d/doc_refund');
+    const sections = screen.getByRole('navigation', { name: 'Knowledge base sections' });
+    for (const name of ['Documents', 'Review', 'Processing', 'Search test', 'Policy rules', 'Categories']) {
+      expect(within(sections).getByRole('link', { name })).toBeInTheDocument();
+    }
+    await userEvent.click(within(sections).getByRole('link', { name: 'Policy rules' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Policy rules' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/cms/policies');
+    for (const name of ['Refund', 'Cancellation', 'Double payment']) {
+      expect(screen.getByRole('heading', { level: 2, name })).toBeInTheDocument();
+    }
+  });
+
+  it('never lets a supervisor activate a rule set they created (four-eyes)', async () => {
+    cmsApi();
+    signInAs('SUPERVISOR');
+    renderApp('/cms/policies');
+    expect(await screen.findByRole('button', { name: 'Activate' })).toBeDisabled();
+    expect(screen.getByText('You created this set, so someone else has to activate it.')).toBeInTheDocument();
   });
 });
 

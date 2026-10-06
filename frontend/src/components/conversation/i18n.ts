@@ -14,7 +14,8 @@ export const conversationMessages = defineMessages({
     'state.failed': 'Gagal terkirim',
     'action.retrySend': 'Kirim ulang',
 
-    'transcript.newMessages': 'Pesan baru',
+    'transcript.newMessages': '{count, plural, other {# pesan baru}}',
+    'transcript.jumpToNew': '{count, plural, other {# pesan baru}}, lompat ke pesan terbaru',
     'transcript.jumpToLatest': 'Lompat ke pesan terbaru',
     'transcript.announce': 'Pesan baru dari {author}: {text}',
     'transcript.photoOnly': 'Foto',
@@ -95,7 +96,8 @@ export const conversationMessages = defineMessages({
     'state.failed': 'Not sent',
     'action.retrySend': 'Send again',
 
-    'transcript.newMessages': 'New messages',
+    'transcript.newMessages': '{count, plural, one {# new message} other {# new messages}}',
+    'transcript.jumpToNew': '{count, plural, one {# new message} other {# new messages}}, jump to the latest',
     'transcript.jumpToLatest': 'Jump to the latest message',
     'transcript.announce': 'New message from {author}: {text}',
     'transcript.photoOnly': 'Photo',

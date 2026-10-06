@@ -10,6 +10,7 @@ import styles from './Conversation.module.css';
 import { conversationMessages } from './i18n';
 import { TypingIndicator } from './Indicators';
 import { MessageCards } from './MessageCards';
+import { streamingMarkdown } from './streamingMarkdown';
 
 /** Local delivery status of an optimistic customer message kept in the chat outbox. */
 export type LocalDeliveryStatus = 'sending' | 'failed';
@@ -138,12 +139,13 @@ export const MessageBubble = memo(function MessageBubble({
 
   let body: ReactNode;
   if (generating) {
-    const text = (streamingText ?? message.content).replace(/\*\*/g, '');
+    // Same renderer as the finished reply (half-written markdown closed first), so completing does not reflow.
+    const raw = streamingText ?? message.content;
+    const text = raw ? streamingMarkdown(raw, new Set(message.citations.map((c) => c.ref))) : '';
     body = text ? (
-      <p className={styles.streamingText} lang={langAttr}>
+      <SafeMarkdown citations={message.citations} onCitationOpen={onCitationOpen} lang={langAttr} className={styles.streamingMarkdown}>
         {text}
-        <span className={styles.caret} aria-hidden="true" />
-      </p>
+      </SafeMarkdown>
     ) : (
       <TypingIndicator label={progressLabel} />
     );

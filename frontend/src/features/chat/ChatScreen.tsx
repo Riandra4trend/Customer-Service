@@ -5,6 +5,7 @@ import {
   Transcript,
   TypingIndicator,
   useOnlineStatus,
+  type ActivationOrigin,
   type TranscriptHandle,
   type TranscriptMessage,
 } from '../../components/conversation';
@@ -17,6 +18,7 @@ import { ChatBar } from './ChatBar';
 import {
   actionsEnabled,
   currentAgentName,
+  feedbackTargetId,
   firstCustomerLine,
   firstName,
   hasConversationContent,
@@ -130,8 +132,16 @@ function ChatReady({ chat }: { chat: ChatController }) {
   const hasContent = hasConversationContent(state);
   const latest = latestAiMessage(state);
   const enabledActionsId = latest && actionsEnabled(state, latest.id) ? latest.id : null;
+  const feedbackId = feedbackTargetId(state, now);
 
   const { send, sendSuggested, setFeedback, discard, retry, notifyTyping, startNew, openConversation } = chat;
+
+  // The chip that was clicked disables (or the welcome unmounts), so focus would fall back to <body>. Keyboard
+  // users and mouse users continue in the composer; touch screens keep focus where it is (no keyboard pops up).
+  const continueInComposer = useCallback(({ viaKeyboard }: ActivationOrigin) => {
+    const touch = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+    if (viaKeyboard || !touch) composerRef.current?.focus();
+  }, []);
 
   const sendText = useCallback(
     (content: string, attachments?: ChatMessage['attachments']) => {
@@ -141,11 +151,19 @@ function ChatReady({ chat }: { chat: ChatController }) {
     [send],
   );
   const onSuggested = useCallback(
-    (action: SuggestedAction) => {
+    (action: SuggestedAction, origin: ActivationOrigin) => {
       sendSuggested(action);
       setPinKey((k) => k + 1);
+      continueInComposer(origin);
     },
-    [sendSuggested],
+    [sendSuggested, continueInComposer],
+  );
+  const onStarter = useCallback(
+    (text: string, origin: ActivationOrigin) => {
+      sendText(text);
+      continueInComposer(origin);
+    },
+    [sendText, continueInComposer],
   );
   const openOrders = useCallback(() => setOrdersOpen(true), []);
 
@@ -181,12 +199,12 @@ function ChatReady({ chat }: { chat: ChatController }) {
           />,
         );
       }
-      if (m.content.trim() && !m.id.startsWith('local:')) {
+      if (m.id === feedbackId) {
         blocks.push(<FeedbackButtons key="feedback" messageId={m.id} rating={m.feedback} onRate={setFeedback} />);
       }
       return blocks.length > 0 ? <>{blocks}</> : null;
     },
-    [failedById, discard, enabledActionsId, pending, contentLang, onSuggested, openOrders, setFeedback],
+    [failedById, discard, enabledActionsId, feedbackId, pending, contentLang, onSuggested, openOrders, setFeedback],
   );
 
   const onCitationOpen = useCallback((c: Citation) => setCitation(c), []);
@@ -219,6 +237,8 @@ function ChatReady({ chat }: { chat: ChatController }) {
         : t('composer.placeholder');
 
   const typingLabel = progressText(state.progress, contentLang);
+  const reopened = state.reopened && status === 'AI_ACTIVE';
+  const caseReference = conversation?.case_reference ?? null;
   const after = (
     <>
       {aiWorking ? (
@@ -237,10 +257,13 @@ function ChatReady({ chat }: { chat: ChatController }) {
           </span>
         </div>
       ) : null}
-      {state.reopened && status === 'AI_ACTIVE' ? <ReopenedNote /> : null}
-      <HandoffNotice status={status} caseReference={conversation?.case_reference ?? null} agentName={agentName} />
+      {reopened ? <ReopenedNote /> : null}
+      <HandoffNotice status={status} caseReference={caseReference} agentName={agentName} />
     </>
   );
+  // What `after` shows, as a value: the transcript re-pins when it changes, not on every render (the 5 s clock
+  // tick re-renders this screen and would otherwise pull a reader back to the bottom).
+  const afterKey = [aiWorking, typingLabel ?? '', agentTyping ?? '', reopened, status, caseReference ?? '', agentName ?? ''].join('|');
 
   const olderExist = state.messages.length >= 100 && (state.messages[0]?.seq ?? 1) > 1;
   const before = olderExist ? (
@@ -270,6 +293,7 @@ function ChatReady({ chat }: { chat: ChatController }) {
       <ConnectionBannerSlot chat={chat} />
       <div className={styles.transcriptWrap} aria-busy={chat.loadingOther || undefined}>
         <Transcript
+          key={conversationId}
           ref={transcriptRef}
           messages={messages}
           viewer="customer"
@@ -282,15 +306,10 @@ function ChatReady({ chat }: { chat: ChatController }) {
           canLoadAttachments
           renderMessageFooter={renderFooter}
           after={after}
+          afterKey={afterKey}
           before={before}
           pinToBottomKey={pinKey}
-          empty={
-            <Welcome
-              firstName={user ? firstName(user.name) : null}
-              onStarter={(text) => sendText(text)}
-              onOrders={openOrders}
-            />
-          }
+          empty={<Welcome firstName={user ? firstName(user.name) : null} onStarter={onStarter} onOrders={openOrders} />}
         />
         {chat.loadingOther ? (
           <div className={styles.switching} role="status">
@@ -420,7 +439,7 @@ function ActionsBlock({
   enabled: boolean;
   pending: PendingAction | null;
   contentLang: Lang;
-  onAction: (action: SuggestedAction) => void;
+  onAction: (action: SuggestedAction, origin: ActivationOrigin) => void;
   onMoreOrders: () => void;
 }) {
   const t = useT(chatMessages);

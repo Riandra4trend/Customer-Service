@@ -1,0 +1,54 @@
+/* Categories page. Tokens only. */
+
+.tableWrap {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+  overflow: hidden;
+}
+
+.nameCell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 180px;
+}
+
+.name {
+  font-weight: var(--weight-semibold);
+}
+
+.description {
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+}
+
+.docsLink {
+  color: var(--color-brand);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+.muted {
+  color: var(--color-ink-muted);
+}
+
+.note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+}
+
+.note svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+@media (max-width: 640px) {
+  .nameCell {
+    min-width: 0;
+  }
+}

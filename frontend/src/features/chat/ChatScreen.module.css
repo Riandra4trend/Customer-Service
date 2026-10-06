@@ -1,9 +1,15 @@
+/*
+ * The chat fills the shell exactly: nothing inside may stretch the page (on phones the page itself would then
+ * scroll away from the header and composer). Overlays (sheets, dialogs, toasts) live in the top layer or a
+ * portal, so the clip never cuts them.
+ */
 .screen {
   position: relative;
   display: flex;
   flex-direction: column;
   flex: 1;
   min-height: 0;
+  overflow: hidden;
   background: var(--color-surface);
 }
 

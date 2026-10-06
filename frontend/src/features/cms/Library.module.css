@@ -235,8 +235,23 @@
   font-weight: var(--weight-medium);
 }
 
+/* Narrow screens: the secondary columns fold into one meta line under the title. */
+.compactMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  margin-top: var(--space-1);
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+}
+
 @media (max-width: 640px) {
   .titleCell {
     min-width: 0;
+  }
+
+  .titleLink {
+    font-size: var(--text-md);
   }
 }

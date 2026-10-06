@@ -334,50 +334,50 @@ export interface SearchResponse {
   results: SearchResult[];
 }
 
-// ----- Policy rule sets -----
-export type RefundReason = 'WRONG_ITEM' | 'MISSING_ITEM' | 'DAMAGED_ITEM' | 'QUALITY_ISSUE' | 'NOT_RECEIVED';
+// ----- Policy rule sets (spec section 2: marketplace refund, cancellation and payment rules) -----
+export type RefundReason = 'WRONG_ITEM' | 'MISSING_ITEM' | 'DAMAGED_ITEM' | 'NOT_AS_DESCRIBED' | 'NOT_RECEIVED';
 export const REFUND_REASONS: readonly RefundReason[] = [
   'WRONG_ITEM',
   'MISSING_ITEM',
   'DAMAGED_ITEM',
-  'QUALITY_ISSUE',
+  'NOT_AS_DESCRIBED',
   'NOT_RECEIVED',
 ];
 
+/** Order statuses the cancellation rules can name (Order.status). */
 export type PolicyOrderStatus =
-  | 'CREATED'
-  | 'PAYMENT_CONFIRMED'
-  | 'MERCHANT_ACCEPTED'
-  | 'PREPARING'
-  | 'COURIER_ASSIGNED'
-  | 'PICKED_UP'
-  | 'DELIVERING'
+  | 'AWAITING_PAYMENT'
+  | 'PAID'
+  | 'PROCESSING'
+  | 'SHIPPED'
   | 'DELIVERED'
+  | 'COMPLETED'
   | 'CANCELLED';
 export const POLICY_ORDER_STATUSES: readonly PolicyOrderStatus[] = [
-  'CREATED',
-  'PAYMENT_CONFIRMED',
-  'MERCHANT_ACCEPTED',
-  'PREPARING',
-  'COURIER_ASSIGNED',
-  'PICKED_UP',
-  'DELIVERING',
+  'AWAITING_PAYMENT',
+  'PAID',
+  'PROCESSING',
+  'SHIPPED',
   'DELIVERED',
+  'COMPLETED',
   'CANCELLED',
 ];
 
 export interface RefundRules {
+  /** Hours after delivery during which a complaint can be filed, per reason. */
   claim_window_hours: Record<RefundReason, number>;
   auto_approve_max_amount: number;
   photo_required_above: number;
   high_value_order_threshold: number;
-  max_refunds_per_order: number;
+  max_claims_per_order: number;
   not_received_include_fees: boolean;
-  severe_late_minutes: number;
+  /** Hours past the estimated arrival after which a shipped parcel counts as late (lost-parcel check). */
+  late_shipment_hours: number;
 }
 export interface CancellationRules {
   free_cancel_statuses: PolicyOrderStatus[];
-  merchant_accepted_grace_minutes: number;
+  /** Minutes after the seller starts packing during which the customer may still cancel. */
+  processing_grace_minutes: number;
   non_cancellable_statuses: PolicyOrderStatus[];
 }
 export interface PaymentRules {

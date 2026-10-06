@@ -1,3 +1,4 @@
+import type { ActivationOrigin } from '../../components/conversation';
 import type { OrderStatus, OrderSummary } from '../../lib/api/types';
 import { formatRelative, useNow } from '../../lib/format';
 import { useLabels, useLang, useT } from '../../lib/i18n';
@@ -26,7 +27,8 @@ export const STARTERS: readonly Starter[] = [
 
 export interface WelcomeProps {
   firstName: string | null;
-  onStarter: (text: string) => void;
+  /** Sends `text` as the customer's message; `origin` says whether it came from the keyboard. */
+  onStarter: (text: string, origin: ActivationOrigin) => void;
   onOrders: () => void;
   disabled?: boolean;
 }
@@ -48,7 +50,12 @@ export function Welcome({ firstName, onStarter, onOrders, disabled }: WelcomePro
         <ul className={styles.starters}>
           {STARTERS.map((s) => (
             <li key={s.id}>
-              <button type="button" className={styles.starter} onClick={() => onStarter(t(s.text))} disabled={disabled}>
+              <button
+                type="button"
+                className={styles.starter}
+                onClick={(event) => onStarter(t(s.text), { viaKeyboard: event.detail === 0 })}
+                disabled={disabled}
+              >
                 <span className={styles.starterIcon} aria-hidden="true">
                   <Icon name={s.icon} size={20} />
                 </span>
@@ -73,7 +80,7 @@ export function Welcome({ firstName, onStarter, onOrders, disabled }: WelcomePro
  * The customer's newest order that is still on its way (real data from /api/chat/orders), with the one question
  * people ask most about it. Renders nothing when every order is finished or the list cannot load.
  */
-function ActiveOrder({ onAsk, disabled }: { onAsk: (text: string) => void; disabled?: boolean }) {
+function ActiveOrder({ onAsk, disabled }: { onAsk: (text: string, origin: ActivationOrigin) => void; disabled?: boolean }) {
   const t = useT(chatMessages);
   const labels = useLabels();
   const { lang } = useLang();
@@ -101,7 +108,14 @@ function ActiveOrder({ onAsk, disabled }: { onAsk: (text: string) => void; disab
           </p>
         </div>
       </div>
-      <Button variant="secondary" size="sm" icon="send" onClick={() => onAsk(question)} disabled={disabled} className={styles.activeAsk}>
+      <Button
+        variant="secondary"
+        size="sm"
+        icon="send"
+        onClick={(event) => onAsk(question, { viaKeyboard: event.detail === 0 })}
+        disabled={disabled}
+        className={styles.activeAsk}
+      >
         {question}
       </Button>
     </section>

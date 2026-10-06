@@ -4,6 +4,7 @@ import {
   actionsEnabled,
   chatReducer,
   currentAgentName,
+  feedbackTargetId,
   firstCustomerLine,
   foldHistoryMessages,
   hasConversationContent,
@@ -62,8 +63,10 @@ function ev<T extends ConversationEvent['type']>(type: T, fields: Record<string,
   return { type, conversation_id: CID, audience: 'all', ts: '2026-09-27T10:00:00+00:00', ...fields } as unknown as ConversationEvent;
 }
 
+/** A snapshot as the server sends it: last_seq is the highest seq, whatever order the messages come in. */
 function loaded(messages: ChatMessage[] = [], c: Partial<ConversationSnapshot> = {}): ChatState {
-  return chatReducer(initialChatState, { type: 'reset', conversation: conv({ last_seq: messages.at(-1)?.seq ?? 0, ...c }), messages });
+  const lastSeq = Math.max(0, ...messages.map((m) => m.seq));
+  return chatReducer(initialChatState, { type: 'reset', conversation: conv({ last_seq: lastSeq, ...c }), messages });
 }
 
 function apply(state: ChatState, ...events: ConversationEvent[]): ChatState {
@@ -99,7 +102,7 @@ describe('chatReducer: loading', () => {
     const next = chatReducer(s, {
       type: 'event',
       now: T0,
-      event: { ...ev('message', { seq: 5, message: msg('x', 5) }), conversation_id: 'cnv_other' } as ConversationEvent,
+      event: { ...ev('message', { seq: 5, message: msg('x', 5) }), conversation_id: 'cnv_other' },
     });
     expect(next).toBe(s);
   });
@@ -349,6 +352,36 @@ describe('selectors', () => {
     expect(actionsEnabled(s, 'ai')).toBe(false);
     const paused = loaded([msg('ai', 1, { role: 'ai', suggested_actions: chips })], { status: 'HUMAN_ACTIVE' });
     expect(actionsEnabled(paused, 'ai')).toBe(false);
+  });
+
+  it('feedback goes on the latest completed answer only, never on a question back or a handoff', () => {
+    const q = msg('q', 1);
+    const answer = msg('a1', 2, { role: 'ai', content: 'Refund diproses 1-3 hari kerja.', reply_to_id: 'q' });
+    expect(feedbackTargetId(loaded([q, answer]), T0)).toBe('a1');
+    // Only the latest one: an older answer loses its thumbs once a newer answer arrives.
+    const q2 = msg('q2', 3);
+    const answer2 = msg('a2', 4, { role: 'ai', content: 'Voucher berlaku sampai besok.', reply_to_id: 'q2' });
+    expect(feedbackTargetId(loaded([q, answer, q2, answer2]), T0)).toBe('a2');
+    // A clarifying question (choices to pick from, or a live pending action) is not an answer.
+    const which = msg('a3', 4, {
+      role: 'ai',
+      content: 'Pesanan yang mana?',
+      suggested_actions: [{ label: 'ORD-10001', action: { type: 'select_order', order_id: 'ORD-10001' } }],
+    });
+    expect(feedbackTargetId(loaded([q, answer, q2, which]), T0)).toBeNull();
+    const photo = msg('a4', 4, { role: 'ai', content: 'Kirim foto barangnya ya.' });
+    const pending = { id: 'pa_1', type: 'awaiting_photo' as const, order_id: 'ORD-10008', expires_at: new Date(T0 + 60_000).toISOString() };
+    expect(feedbackTargetId(loaded([q, answer, q2, photo], { pending_action: pending }), T0)).toBeNull();
+    expect(feedbackTargetId(loaded([q, answer, q2, photo], { pending_action: pending }), T0 + 120_000)).toBe('a4');
+    // A handoff acknowledgement answers an escalated message; waiting or human-handled conversations get none.
+    const escalated = msg('q3', 3, { state: 'ESCALATED' });
+    const ack = msg('a5', 4, { role: 'ai', content: 'Baik, saya hubungkan ke tim CS.', reply_to_id: 'q3' });
+    expect(feedbackTargetId(loaded([q, answer, escalated, ack], { status: 'RESOLVED' }), T0)).toBeNull();
+    expect(feedbackTargetId(loaded([q, answer], { status: 'WAITING_FOR_AGENT' }), T0)).toBeNull();
+    const agent = msg('ag', 3, { role: 'agent', author_name: 'Dimas Pratama', content: 'Halo, saya bantu cek.' });
+    expect(feedbackTargetId(loaded([q, answer, agent], { status: 'RESOLVED' }), T0)).toBeNull();
+    // Still streaming, or empty: nothing to rate yet.
+    expect(feedbackTargetId(loaded([q, msg('a6', 2, { role: 'ai', content: '', state: 'COMPLETED' })]), T0)).toBeNull();
   });
 
   it('welcome shows only for an empty conversation', () => {

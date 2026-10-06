@@ -4,13 +4,19 @@ import { useLang, type Lang } from '../../lib/i18n';
 import { Icon, type IconName } from '../../ui';
 import styles from './Conversation.module.css';
 
+/** How a control was activated: Enter or Space on a button fires a click whose `detail` is 0. */
+export interface ActivationOrigin {
+  viaKeyboard: boolean;
+}
+
 export interface SuggestedActionsProps {
   actions: readonly SuggestedAction[];
   /**
    * Send the action verbatim (content = action.text for reply, else the label; new client_message_id per click).
+   * `origin` tells whether the chip was activated from the keyboard (the chat then moves focus to its composer).
    * Return the send promise: when it rejects, the chips are enabled again so the customer can retry.
    */
-  onAction: (action: SuggestedAction) => void | Promise<unknown>;
+  onAction: (action: SuggestedAction, origin: ActivationOrigin) => void | Promise<unknown>;
   /** Disable all (older AI messages, conversation not AI_ACTIVE, expired pending action...). */
   disabled?: boolean;
   /**
@@ -77,10 +83,10 @@ export function SuggestedActions({
             className={[styles.actionChip, a.action.type === 'confirm' ? styles.actionChipPrimary : ''].join(' ')}
             disabled={isDisabled}
             aria-pressed={pressed === i ? true : undefined}
-            onClick={() => {
+            onClick={(event) => {
               if (isDisabled) return;
               setClicked(i);
-              const result = onAction(a);
+              const result = onAction(a, { viaKeyboard: event.detail === 0 });
               if (result instanceof Promise) {
                 result.then(
                   () => undefined,

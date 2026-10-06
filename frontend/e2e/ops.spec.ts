@@ -222,13 +222,16 @@ test.describe('ops as admin', () => {
       await orderDetail.getByRole('button', { name: 'Saring log ke pesanan ini' }).click();
       const orderBody = (await (await byOrder).json()) as AuditBody;
       expect(orderBody.entries.every((e) => e.order_id === withOrder.order_id)).toBe(true);
-      await expect(page.getByLabel('ID pesanan')).toHaveValue(withOrder.order_id);
+      await expect(page.getByLabel('ID pesanan', { exact: true })).toHaveValue(withOrder.order_id);
     }
 
     // Typed prefix (debounced), then a client-side refinement that matches nothing.
     const typed = page.waitForResponse((r) => isAudit(r, (p) => p.get('action') === 'knowledge.'));
     await page.getByRole('button', { name: 'Hapus semua filter' }).click();
-    await page.getByLabel('Awalan tindakan').fill('knowledge.');
+    // Type once the filters are cleared (as a person would): the order filter must not come back.
+    await expect(page.getByLabel('ID pesanan', { exact: true })).toHaveValue('');
+    // Exact: the quick-pick chip group is labelled "Pilih cepat awalan tindakan".
+    await page.getByLabel('Awalan tindakan', { exact: true }).fill('knowledge.');
     await typed;
     await expect(rows.first()).toContainText('knowledge.');
     await page.getByLabel('Cari di baris ini').fill('tidak-ada-yang-cocok-xyz');

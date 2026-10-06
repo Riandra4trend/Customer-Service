@@ -128,7 +128,19 @@ describe('MessageBubble', () => {
     expect(screen.getByText('Mengecek status pesanan')).toBeInTheDocument();
     unmount();
     renderWithProviders(<MessageBubble message={generating} viewer="customer" streamingText="Pesanan **Anda** sedang" />, { lang: 'id' });
-    expect(screen.getByText(/Pesanan Anda sedang/)).toBeInTheDocument();
+    // Rendered as markdown while streaming, exactly like the finished reply (no reflow on completion).
+    expect(screen.getByText('Anda').tagName).toBe('STRONG');
+    expect(screen.getByText('Anda').closest('p')).toHaveTextContent('Pesanan Anda sedang');
+  });
+
+  it('closes half-written markdown and hides citation markers while streaming', () => {
+    const generating = msg({ id: 'msg_ai', role: 'ai', content: '', state: 'GENERATING' });
+    renderWithProviders(<MessageBubble message={generating} viewer="customer" streamingText={'Refund diproses 1-3 hari kerja [S1]. Dana **akan*'} />, {
+      lang: 'id',
+    });
+    expect(screen.getByText('akan').tagName).toBe('STRONG');
+    expect(screen.getByText('akan').closest('p')).toHaveTextContent('Refund diproses 1-3 hari kerja. Dana akan');
+    expect(screen.queryByText(/\[S1\]/)).not.toBeInTheDocument();
   });
 
   it('renders agent messages with the name and a CS badge, system messages as notes', () => {
@@ -232,8 +244,15 @@ describe('SuggestedActions', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Ya, batalkan' }));
     await userEvent.click(screen.getByRole('button', { name: 'Hubungi Customer Service' }));
     expect(onAction).toHaveBeenCalledTimes(1);
-    expect(onAction).toHaveBeenCalledWith(actions[0]);
+    expect(onAction).toHaveBeenCalledWith(actions[0], { viaKeyboard: false });
     expect(screen.getByRole('button', { name: 'Hubungi Customer Service' })).toBeDisabled();
+  });
+  it('tells whether a chip was activated from the keyboard', () => {
+    const onAction = vi.fn();
+    renderWithProviders(<SuggestedActions actions={actions} onAction={onAction} />);
+    // Enter or Space on a button fires a click with detail 0.
+    fireEvent.click(screen.getByRole('button', { name: 'Hubungi Customer Service' }), { detail: 0 });
+    expect(onAction).toHaveBeenCalledWith(actions[1], { viaKeyboard: true });
   });
   it('enables the chips again when the send fails or the resetKey changes', async () => {
     let fail: (e: Error) => void = () => undefined;
@@ -371,22 +390,72 @@ describe('Transcript', () => {
       <Transcript ref={ref} label="Percakapan" viewer="customer" messages={p.messages} pinToBottomKey={p.pin} />
     ));
     const scroller = screen.getByRole('region', { name: 'Percakapan' });
-    let top = 0;
-    Object.defineProperty(scroller, 'scrollHeight', { value: 2000, configurable: true });
-    Object.defineProperty(scroller, 'clientHeight', { value: 300, configurable: true });
-    Object.defineProperty(scroller, 'scrollTop', { get: () => top, set: (v: number) => (top = v), configurable: true });
+    const top = mockScroller(scroller, { scrollHeight: 2000, clientHeight: 300 });
     fireEvent.scroll(scroller);
-    // Scrolling up alone is not "new messages".
-    expect(screen.queryByRole('button', { name: 'Jump to the latest message' })).not.toBeInTheDocument();
-    update({ messages: three, pin: 0 });
-    expect(top).toBe(0); // the reader scrolled up: no auto-scroll, a pill instead
+    // Away from the bottom: a round "jump to latest" button, but nothing is new yet.
     expect(screen.getByRole('button', { name: 'Jump to the latest message' })).toBeInTheDocument();
+    expect(screen.queryByText(/new message/)).not.toBeInTheDocument();
+    update({ messages: three, pin: 0 });
+    expect(top.value).toBe(0); // the reader scrolled up: no auto-scroll, a count of new messages instead
+    expect(screen.getByRole('button', { name: '1 new message, jump to the latest' })).toHaveTextContent('1 new message');
     update({ messages: three, pin: 1 });
-    expect(top).toBe(2000);
-    expect(screen.queryByRole('button', { name: 'Jump to the latest message' })).not.toBeInTheDocument();
-    top = 0;
+    expect(top.value).toBe(2000);
+    expect(screen.queryByRole('button', { name: /jump to the latest/i })).not.toBeInTheDocument();
+    top.value = 0;
     act(() => ref.current?.scrollToBottom());
-    expect(top).toBe(2000);
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Jump to the latest message' })).not.toBeInTheDocument());
+    expect(top.value).toBe(2000);
+    await waitFor(() => expect(screen.queryByRole('button', { name: /jump to the latest/i })).not.toBeInTheDocument());
+  });
+
+  it('shows the empty state from its top and pins again once the first message arrives', () => {
+    const { update } = renderLive({ messages: [] as ChatMessage[], tick: 0 }, (p) => (
+      <Transcript
+        label="Percakapan"
+        viewer="customer"
+        messages={p.messages}
+        empty={<h2>Halo Budi</h2>}
+        after={<span>tick {p.tick}</span>}
+        afterKey="idle"
+      />
+    ));
+    const scroller = screen.getByRole('region', { name: 'Percakapan' });
+    const top = mockScroller(scroller, { scrollHeight: 900, clientHeight: 600 });
+    // A re-render (a clock tick, an order card that loads) never scrolls the welcome down.
+    update({ messages: [], tick: 1 });
+    expect(top.value).toBe(0);
+    expect(screen.queryByRole('button', { name: /jump to the latest/i })).not.toBeInTheDocument();
+    update({ messages: [msg({ id: 'm1' })], tick: 1 });
+    expect(top.value).toBe(900);
+  });
+
+  it('re-pins when afterKey changes, not when only the after element is new', () => {
+    const two = [msg({ id: 'm1' }), msg({ id: 'm2', seq: 2 })];
+    const { update } = renderLive({ key: 'a', tick: 0 }, (p) => (
+      <Transcript label="Percakapan" viewer="customer" messages={two} after={<span>tick {p.tick}</span>} afterKey={p.key} />
+    ));
+    const scroller = screen.getByRole('region', { name: 'Percakapan' });
+    const top = mockScroller(scroller, { scrollHeight: 2000, clientHeight: 300 });
+    top.value = 1700;
+    fireEvent.scroll(scroller); // at the bottom
+    Object.defineProperty(scroller, 'scrollHeight', { value: 2400, configurable: true });
+    update({ key: 'a', tick: 1 });
+    expect(top.value).toBe(1700);
+    update({ key: 'b', tick: 1 });
+    expect(top.value).toBe(2400);
   });
 });
+
+/** jsdom has no layout: fake the scroller's geometry and record scrollTop writes. */
+function mockScroller(el: HTMLElement, size: { scrollHeight: number; clientHeight: number }) {
+  const top = { value: 0 };
+  Object.defineProperty(el, 'scrollHeight', { value: size.scrollHeight, configurable: true });
+  Object.defineProperty(el, 'clientHeight', { value: size.clientHeight, configurable: true });
+  Object.defineProperty(el, 'scrollTop', {
+    get: () => top.value,
+    set: (v: number) => {
+      top.value = v;
+    },
+    configurable: true,
+  });
+  return top;
+}

@@ -7,13 +7,23 @@
   flex: 1;
 }
 
+/*
+ * Positioned on purpose: absolutely positioned descendants (the .visually-hidden texts of citations and money
+ * values) then scroll and clip with the transcript instead of stretching the page below it.
+ */
 .scroller {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
   padding: var(--space-4) var(--space-4) var(--space-2);
+}
+
+/* Everything that scrolls, observed as one box so a size change can re-pin the view. */
+.content {
+  display: flow-root;
 }
 
 .scroller:focus-visible {
@@ -53,27 +63,59 @@
   background: var(--color-border);
 }
 
+/* Away from the bottom: a round "jump to latest" button, which becomes a "N new messages" pill when some arrive. */
 .jump {
   position: absolute;
-  left: 50%;
+  right: var(--space-6);
   bottom: var(--space-3);
-  transform: translateX(-50%);
   z-index: var(--z-sticky);
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-full);
+  background: var(--color-surface-raised);
+  color: var(--color-ink);
+  box-shadow: var(--shadow-popover);
+}
+
+.jump:hover {
+  background: var(--color-surface-hover);
+}
+
+.jumpNew {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  min-height: 36px;
+  width: auto;
   padding: 0 var(--space-4);
+  border-color: transparent;
   border-radius: var(--radius-lg);
   background: var(--color-brand);
   color: var(--color-on-brand);
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
-  box-shadow: var(--shadow-popover);
+  white-space: nowrap;
 }
 
-.jump:hover {
+.jumpNew:hover {
   background: var(--color-brand-strong);
+}
+
+.jumpNew:focus-visible {
+  outline-color: var(--focus-ring-on-brand);
+}
+
+@media (pointer: coarse) {
+  .jump {
+    width: var(--tap-target);
+    height: var(--tap-target);
+  }
+
+  .jumpNew {
+    width: auto;
+  }
 }
 
 .after {
@@ -214,7 +256,11 @@
   background: var(--color-surface-hover);
 }
 
-.caret {
+/* The caret after the last streamed word: the streaming reply is markdown, so it goes after its last text block. */
+.streamingMarkdown > :is(p, h1, h2, h3, h4, h5, h6):last-child::after,
+.streamingMarkdown > :is(ul, ol):last-child > li:last-child::after,
+.streamingMarkdown > blockquote:last-child > :last-child::after {
+  content: '';
   display: inline-block;
   width: 0.5em;
   height: 1.1em;
@@ -313,6 +359,10 @@
 @media (max-width: 640px) {
   .scroller {
     padding: var(--space-3) var(--space-3) var(--space-2);
+  }
+
+  .jump {
+    right: var(--space-3);
   }
 
   .column {
@@ -740,7 +790,9 @@
     opacity: 0.7;
   }
 
-  .caret {
+  .streamingMarkdown > :is(p, h1, h2, h3, h4, h5, h6):last-child::after,
+  .streamingMarkdown > :is(ul, ol):last-child > li:last-child::after,
+  .streamingMarkdown > blockquote:last-child > :last-child::after {
     animation: none !important;
   }
 }

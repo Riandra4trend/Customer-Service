@@ -2,7 +2,7 @@
  * Small building blocks shared by the CMS screens: status badges, the live progress bar, notices, people,
  * version windows and the fact list.
  */
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { useAuth } from '../../lib/auth';
 import { formatDateTime, formatNumber, useNow } from '../../lib/format';
 import { useLabels, useLang, useT } from '../../lib/i18n';
@@ -198,22 +198,31 @@ export function Person({ value, idHint }: { value: string | null | undefined; id
   }
 }
 
+/**
+ * Private-use characters (never part of a translation) that stand in for React nodes inside a translated
+ * sentence: t('person.byWhen', { when: SLOTS[0], who: SLOTS[1] }), then `fillSlots` puts the nodes in.
+ */
+export const SLOTS = ['\uE000', '\uE001', '\uE002'] as const;
+
+/** A translated sentence with React nodes in place of its SLOTS (the word order stays the translator's). */
+export function fillSlots(text: string, nodes: readonly ReactNode[]): ReactNode {
+  return text.split(/([\uE000-\uE002])/).map((part, i) => {
+    const slot = SLOTS.indexOf(part as (typeof SLOTS)[number]);
+    if (slot !== -1) return <Fragment key={i}>{nodes[slot]}</Fragment>;
+    return part ? <span key={i}>{part}</span> : null;
+  });
+}
+
 /** "27 Sep 2026, 14.30 WIB oleh Kevin Knowledge". */
 export function ByWhen({ when, who, idHint }: { when: string | null; who: string | null; idHint?: string | null }) {
   const t = useCmsT();
   if (!when) return <span className={styles.muted}>-</span>;
-  const parts = t('person.byWhen', { when: '\u0000', who: '\u0001' }).split(/(\u0000|\u0001)/);
   return (
     <span>
-      {parts.map((part, i) =>
-        part === '\u0000' ? (
-          <Timestamp key={i} value={when} mode="datetime" />
-        ) : part === '\u0001' ? (
-          <Person key={i} value={who} idHint={idHint} />
-        ) : (
-          <span key={i}>{part}</span>
-        ),
-      )}
+      {fillSlots(t('person.byWhen', { when: SLOTS[0], who: SLOTS[1] }), [
+        <Timestamp key="when" value={when} mode="datetime" />,
+        <Person key="who" value={who} idHint={idHint} />,
+      ])}
     </span>
   );
 }

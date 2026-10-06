@@ -25,6 +25,9 @@ export interface ChatBarProps {
 
 type Tone = 'live' | 'pending' | 'down';
 
+/** CSS Modules export camelCase names only (vite.config.ts), so look classes up through a map, never a template. */
+const DOT_CLASS: Record<Tone, string | undefined> = { live: styles.dotLive, pending: styles.dotPending, down: styles.dotDown };
+
 /**
  * Who is answering (the AI, the waiting queue, the agent by first name, or nobody because it is resolved), a live
  * status line (typing, connection, case reference) and the conversation actions.
@@ -120,7 +123,7 @@ export function ChatBar({
             {who}
           </h2>
           <p className={styles.line}>
-            <span className={[styles.dot, styles[`dot_${tone}`]].join(' ')} aria-hidden="true" />
+            <span className={[styles.dot, DOT_CLASS[tone]].join(' ')} aria-hidden="true" />
             <span className={styles.lineText}>{line}</span>
             {reference ? (
               <span className={styles.reference}>

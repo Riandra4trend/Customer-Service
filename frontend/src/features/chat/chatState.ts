@@ -496,6 +496,28 @@ export function actionsEnabled(state: ChatState, messageId: string): boolean {
   return !state.messages.some((m) => m.role === 'customer' && m.seq > latest.seq);
 }
 
+/** Suggested actions that ask the customer to choose: the AI is waiting for an answer, it did not give one. */
+const QUESTION_ACTIONS: ReadonlySet<string> = new Set(['select_order', 'select_items', 'confirm', 'decline']);
+
+/**
+ * The one AI message that asks "was this helpful?": the latest completed answer. Never a question back to the
+ * customer (a live pending action, or choices to pick from) and never a handoff acknowledgement (it answers an
+ * escalated message, or the team took over after it).
+ */
+export function feedbackTargetId(state: ChatState, now: number): string | null {
+  const conversation = state.conversation;
+  if (!conversation || conversation.status === 'WAITING_FOR_AGENT' || conversation.status === 'HUMAN_ACTIVE') return null;
+  const latest = latestAiMessage(state);
+  if (!latest || latest.state !== 'COMPLETED' || !latest.content.trim()) return null;
+  const pending = conversation.pending_action;
+  if (pending && parseApiDate(pending.expires_at).getTime() > now) return null;
+  if (latest.suggested_actions.some((a) => QUESTION_ACTIONS.has(a.action.type))) return null;
+  const answered = latest.reply_to_id ? state.messages.find((m) => m.id === latest.reply_to_id) : undefined;
+  if (answered?.state === 'ESCALATED') return null;
+  if (state.messages.some((m) => m.seq > latest.seq && m.role === 'agent')) return null;
+  return latest.id;
+}
+
 /** Visible messages exist (hidden placeholders excluded): used for the welcome state. */
 export function hasConversationContent(state: ChatState): boolean {
   if (state.outbox.length > 0) return true;

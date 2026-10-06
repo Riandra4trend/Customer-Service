@@ -137,6 +137,17 @@
   padding-top: 2px;
 }
 
+@media (max-width: 480px) {
+  .result {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+  }
+
+  .rank {
+    padding-top: 0;
+  }
+}
+
 .ref {
   display: inline-grid;
   place-items: center;

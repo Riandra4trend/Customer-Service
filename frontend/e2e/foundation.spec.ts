@@ -5,7 +5,7 @@ import { devHarnessAvailable, newProjectPage, shoot } from './support/screens';
 
 const AREA = 'foundation';
 
-/** The feature placeholder (or the feature itself later) has rendered: the lazy chunk is in. */
+/** The feature page has rendered: the lazy chunk is in. */
 async function waitForStaffPage(page: Page) {
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 }
@@ -60,13 +60,14 @@ test.describe('sign-in and landing pages', () => {
 });
 
 test.describe('role-based navigation', () => {
+  // Nav links may carry a live badge in their name ("Percakapan 1 pelanggan menunggu agen"): match the label only.
   test('a viewer sees only CRM and CMS in the navigation, and gets a 403 page on /ops', async ({ page }) => {
     await loginViaApi(page, 'viewer@cs.local');
     await page.goto('/crm');
     const nav = await openStaffNav(page);
-    await expect(nav.getByRole('link', { name: /^(Percakapan|Conversations)$/ })).toBeVisible();
-    await expect(nav.getByRole('link', { name: /^(Basis pengetahuan|Knowledge base)$/ })).toBeVisible();
-    await expect(nav.getByRole('link', { name: /^(Operasional|Operations)$/ })).toHaveCount(0);
+    await expect(nav.getByRole('link', { name: /^(Percakapan|Conversations)\b/ })).toBeVisible();
+    await expect(nav.getByRole('link', { name: /^(Basis pengetahuan|Knowledge base)\b/ })).toBeVisible();
+    await expect(nav.getByRole('link', { name: /^(Operasional|Operations)\b/ })).toHaveCount(0);
     await page.keyboard.press('Escape');
 
     await page.goto('/ops');
@@ -78,8 +79,8 @@ test.describe('role-based navigation', () => {
     await loginViaApi(page, 'supervisor@cs.local');
     await page.goto('/crm');
     const nav = await openStaffNav(page);
-    await expect(nav.getByRole('link', { name: /^(Operasional|Operations)$/ })).toBeVisible();
-    await nav.getByRole('link', { name: /^(Operasional|Operations)$/ }).click();
+    await expect(nav.getByRole('link', { name: /^(Operasional|Operations)\b/ })).toBeVisible();
+    await nav.getByRole('link', { name: /^(Operasional|Operations)\b/ }).click();
     await expect(page).toHaveURL(/\/ops$/);
   });
 
@@ -361,7 +362,7 @@ test.describe('screenshots', () => {
       await loginViaApi(staff, 'supervisor@cs.local');
       await staff.goto('/crm');
       await waitForStaffPage(staff);
-      await expect(staff.getByText(/Sedang dibangun|Being built/)).toBeVisible();
+      await expect(staff.getByRole('heading', { level: 1 })).toHaveText(/Percakapan|Conversations/);
       await shoot(staff, info, AREA, 'staff-shell');
       if (info.project.name === 'mobile') {
         await openStaffNav(staff);
@@ -394,7 +395,7 @@ test.describe('screenshots', () => {
       await loginViaApi(customer, 'budi@example.com');
       await customer.goto('/');
       await expect(customer.getByRole('banner')).toContainText('Budi');
-      await expect(customer.getByText(/Sedang dibangun|Being built/)).toBeVisible();
+      await expect(customer.getByRole('region', { name: /^(Percakapan dengan|Conversation with)/ })).toBeVisible();
       await shoot(customer, info, AREA, 'customer-shell');
       if (viewerPath) {
         await customer.goto(viewerPath);
