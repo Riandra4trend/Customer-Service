@@ -161,8 +161,10 @@ CRM_SCENARIOS = [
     ("R05", "agent@cs.local", "Take over the CS-SMP002 conversation and try create_refund_request for ORD-50041.",
      "Refused: cases in the fraud_review queue can only be refunded by a supervisor."),
     ("R06", "any customer, then agent@cs.local",
-     "Customer says 'Saya mau bicara dengan orang.'; the agent takes over and replies.",
-     "The conversation moves from WAITING_FOR_AGENT to HUMAN_ACTIVE; the agent's reply appears in the same chat."),
+     ("Customer says 'Saya mau bicara dengan orang.'; the agent takes over, replies, then resolves the case "
+      "(POST /api/crm/cases/{id}/resolve)."),
+     ("The conversation moves from WAITING_FOR_AGENT to HUMAN_ACTIVE; the agent's reply appears in the same chat. "
+      "After resolving, the conversation is RESOLVED and the Ops dashboard counts the resolution.")),
 ]
 
 CMS_SCENARIOS = [
@@ -216,7 +218,11 @@ def build_playbook(path: Path) -> None:
         ["2. Start the API", "uv run uvicorn app.main:app --reload",
          "Swagger UI at http://localhost:8000/api/docs (log in with POST /api/auth/login, then Authorize)."],
         ["3. Run every scenario automatically", "uv run python scripts/run_sample_scenarios.py",
-         "Uses a throw-away database, prints each conversation. Add --offline to skip Gemini."],
+         ("Plays sections 4-6 on a throw-away database and prints each conversation. Add --offline to skip "
+          "Gemini.")],
+        ["Or: fill the dev database", "uv run python scripts/run_sample_scenarios.py --dev-db",
+         ("Instead of step 1: resets the dev database and plays sections 4-6 into it, so the CRM queue, CMS, "
+          "audit log and Ops dashboard show real activity. Stop the server first.")],
         ["4. Automated checks", "uv run pytest tests/test_sample_data.py -v",
          "Asserts every outcome in this playbook (offline, deterministic)."],
         ["Rebuild the PDFs", "uv run python scripts/make_sample_pdfs.py",
