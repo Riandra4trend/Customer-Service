@@ -1,0 +1,374 @@
+/* CMS dialogs and forms: sections, dropzone, tag chips, range. Tokens only. */
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.sectionTitle {
+  padding: 0;
+  margin-bottom: var(--space-1);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--color-ink);
+}
+
+.grid2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+@media (max-width: 640px) {
+  .grid2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.hintLine {
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+}
+
+/* ---- Dropzone ---- */
+.dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-6) var(--space-4);
+  border: 1.5px dashed var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+  color: var(--color-ink-muted);
+  text-align: center;
+  cursor: pointer;
+  transition:
+    border-color var(--duration-fast) var(--ease-standard),
+    background var(--duration-fast) var(--ease-standard);
+}
+
+.dropzone:hover {
+  border-color: var(--color-brand);
+}
+
+.dropzoneActive {
+  border-color: var(--color-brand);
+  background: var(--color-brand-subtle);
+}
+
+.dropzoneInvalid {
+  border-color: var(--color-danger);
+}
+
+.dropzoneIcon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+  color: var(--color-brand);
+}
+
+.dropzoneText {
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+}
+
+.browse {
+  color: var(--color-brand);
+  font-weight: var(--weight-semibold);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+/* The native input is visually hidden; its focus ring shows on the dropzone / file card. */
+.fileInput:focus-visible + .dropzone,
+.fileInput:focus-visible + .fileCard {
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-offset);
+}
+
+.fileCard {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+  min-width: 0;
+}
+
+.fileIcon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-sm);
+  background: var(--color-brand-subtle);
+  color: var(--color-brand);
+}
+
+.fileMeta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.fileName {
+  font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.fileSub {
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+}
+
+.fileActions {
+  display: flex;
+  gap: var(--space-1);
+  flex-shrink: 0;
+}
+
+.changeFile {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height-sm);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-raised);
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.changeFile:hover {
+  background: var(--color-surface-hover);
+}
+
+@media (pointer: coarse) {
+  .changeFile {
+    min-height: var(--tap-target);
+  }
+}
+
+.uploadProgress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+}
+
+/* ---- Tags ---- */
+.tagBox {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--control-height);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-raised);
+}
+
+.tagBox:focus-within {
+  border-color: var(--focus-ring-color);
+  box-shadow: 0 0 0 1px var(--focus-ring-color);
+}
+
+.tagList {
+  display: contents;
+  list-style: none;
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  padding: 2px 2px 2px var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-brand-subtle);
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+}
+
+.tagText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tagRemove {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-sm);
+  color: var(--color-ink-muted);
+}
+
+.tagRemove:hover {
+  color: var(--color-ink);
+  background: var(--color-surface-hover);
+}
+
+@media (pointer: coarse) {
+  .tagRemove {
+    width: var(--tap-target);
+    height: var(--tap-target);
+    margin: -8px -6px -8px 0;
+  }
+}
+
+.tagField {
+  flex: 1 1 120px;
+  min-width: 80px;
+  min-height: 30px;
+  padding: 2px var(--space-1);
+  border: 0;
+  background: transparent;
+  color: var(--color-ink);
+  font-size: var(--text-md);
+}
+
+.tagField:focus-visible {
+  outline: none;
+}
+
+.tagField::placeholder {
+  color: var(--color-ink-muted);
+  opacity: 1;
+}
+
+/* ---- Native textarea / range styled like the shared fields ---- */
+.textarea {
+  width: 100%;
+  min-height: 160px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-raised);
+  color: var(--color-ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  resize: vertical;
+}
+
+.textarea:focus-visible {
+  outline: none;
+  border-color: var(--focus-ring-color);
+  box-shadow: 0 0 0 1px var(--focus-ring-color);
+}
+
+.textarea[aria-invalid='true'] {
+  border-color: var(--color-danger);
+}
+
+.rangeRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.range {
+  flex: 1;
+  min-width: 0;
+  min-height: 32px;
+  accent-color: var(--color-brand);
+}
+
+.rangeValue {
+  min-width: 2ch;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-semibold);
+  text-align: right;
+}
+
+@media (pointer: coarse) {
+  .range {
+    min-height: var(--tap-target);
+  }
+}
+
+.counter {
+  align-self: flex-end;
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.slugPreview {
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+}
+
+.slugPreview code {
+  color: var(--color-ink);
+}
+
+/* ---- Status multi-select (policy rules) ---- */
+.checkGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.legend {
+  padding: 0;
+  margin-bottom: var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.inlineInputs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: var(--space-3);
+}
+
+.fileError {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  color: var(--status-danger-text);
+}
+
+.fileError svg {
+  margin-top: 1px;
+  flex-shrink: 0;
+}

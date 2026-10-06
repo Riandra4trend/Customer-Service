@@ -1,0 +1,184 @@
+/*
+ * Design tokens. The palette mirrors frontend/DESIGN.md (change both together).
+ * Every text/background pair below was checked for WCAG AA (text >= 4.5:1, borders/UI >= 3:1) in both themes.
+ * Components use these variables only; never hard-code colors.
+ */
+
+:root {
+  /* ---- Brand and accent ---- */
+  --color-brand: #1f5c45; /* primary actions, active nav, links */
+  --color-brand-strong: #164634; /* hover / pressed */
+  --color-on-brand: #ffffff; /* text on brand fill */
+  --color-brand-subtle: #e4f0e9; /* active nav background, selected rows */
+  --color-accent: #e3a23b; /* amber fill: attention only */
+  --color-accent-text: #8a5a10; /* amber as text */
+  --color-on-accent: #1e2622; /* text on amber fill */
+  --color-accent-subtle: #fbebcf; /* highlight background (cited section, attention rows) */
+
+  /* ---- Surfaces and ink ---- */
+  --color-surface: #fbf8f2; /* page background */
+  --color-surface-raised: #ffffff; /* panels, cards, bubbles */
+  --color-surface-sunken: #f3efe7; /* wells, table headers, code */
+  --color-surface-hover: #f1ede4;
+  --color-ink: #1e2622; /* body text */
+  --color-ink-muted: #5b665f; /* secondary text */
+  --color-border: #e2dbcf; /* dividers, panel outlines (decorative) */
+  --color-border-strong: #8a928c; /* input outlines (>= 3:1) */
+  --color-overlay: rgb(20 26 23 / 0.45); /* dialog backdrop */
+
+  /* ---- Status (background + text pairs, always paired with a text label) ---- */
+  --status-success-bg: #e4f0e9;
+  --status-success-text: #1f5c45;
+  --status-danger-bg: #f9e3de;
+  --status-danger-text: #b3412e;
+  --status-attention-bg: #fbebcf;
+  --status-attention-text: #8a5a10;
+  --status-neutral-bg: #efebe3;
+  --status-neutral-text: #5b665f;
+  --color-danger: #b3412e; /* destructive button fill, error text */
+  --color-on-danger: #ffffff;
+
+  /* ---- Chat bubbles ---- */
+  --bubble-customer-bg: #1f5c45;
+  --bubble-customer-text: #ffffff;
+  --bubble-customer-muted: rgb(255 255 255 / 0.86);
+  --bubble-customer-code-bg: rgb(0 0 0 / 0.18); /* inline code on the customer bubble */
+  --bubble-ai-bg: #ffffff;
+  --bubble-agent-bg: #edf4ef;
+  --avatar-ai-bg: #efebe3;
+  --avatar-ai-text: #5b665f;
+
+  /* Deterministic avatar tones (initials avatars). Text is always --color-ink on these. */
+  --avatar-tone-1: #e4f0e9;
+  --avatar-tone-2: #fbebcf;
+  --avatar-tone-3: #f3e3dc;
+  --avatar-tone-4: #e6ebe8;
+  --avatar-tone-5: #efe7d6;
+
+  /* ---- Typography ---- */
+  --font-sans: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  --text-xs: 0.75rem; /* 12 */
+  --text-sm: 0.875rem; /* 14 */
+  --text-md: 1rem; /* 16 */
+  --text-lg: 1.125rem; /* 18 */
+  --text-xl: 1.375rem; /* 22 */
+  --text-2xl: 1.75rem; /* 28 */
+  --leading-tight: 1.25;
+  --leading-normal: 1.5;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+
+  /* ---- Spacing (4px base) ---- */
+  --space-0: 0;
+  --space-1: 0.25rem; /* 4 */
+  --space-2: 0.5rem; /* 8 */
+  --space-3: 0.75rem; /* 12 */
+  --space-4: 1rem; /* 16 */
+  --space-5: 1.25rem; /* 20 */
+  --space-6: 1.5rem; /* 24 */
+  --space-8: 2rem; /* 32 */
+  --space-10: 2.5rem; /* 40 */
+  --space-12: 3rem; /* 48 */
+  --space-16: 4rem; /* 64 */
+
+  /* ---- Radius ---- */
+  --radius-sm: 6px; /* inputs, buttons, badges */
+  --radius-md: 10px; /* panels, cards, menus, dialogs */
+  --radius-lg: 16px; /* chat bubbles, customer shell */
+  --radius-full: 999px; /* avatars only */
+
+  /* ---- Elevation (real elevation only) ---- */
+  --shadow-popover: 0 4px 16px rgb(30 38 34 / 0.12), 0 1px 3px rgb(30 38 34 / 0.08);
+  --shadow-dialog: 0 16px 48px rgb(30 38 34 / 0.2), 0 2px 6px rgb(30 38 34 / 0.08);
+  --shadow-toast: 0 8px 24px rgb(30 38 34 / 0.16), 0 1px 3px rgb(30 38 34 / 0.08);
+
+  /* ---- Focus ---- */
+  --focus-ring-color: #1f5c45;
+  /* Ring on brand-green surfaces (customer bubble): the default ring is the bubble colour itself. 7.8:1. */
+  --focus-ring-on-brand: #ffffff;
+  --focus-ring: 0 0 0 2px var(--color-surface-raised), 0 0 0 4px var(--focus-ring-color);
+  --focus-outline: 2px solid var(--focus-ring-color);
+  --focus-offset: 2px;
+
+  /* ---- Layers ---- */
+  --z-base: 0;
+  --z-sticky: 10;
+  --z-sidebar: 20;
+  --z-drawer: 40;
+  --z-dialog: 50;
+  --z-popover: 60;
+  --z-toast: 70;
+
+  /* ---- Motion ---- */
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --duration-slow: 320ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-exit: cubic-bezier(0.3, 0, 1, 1);
+
+  /* ---- Layout ---- */
+  --tap-target: 44px;
+  --control-height: 40px;
+  --control-height-sm: 32px;
+  --sidebar-width: 248px;
+  --sidebar-width-collapsed: 68px;
+  --header-height: 56px; /* staff top bar and sidebar brand row, customer header (min) */
+  --content-max: 1200px;
+  --reading-max: 72ch;
+}
+
+:root[data-theme='dark'] {
+  --color-brand: #5fb08c;
+  --color-brand-strong: #7cc4a3;
+  --color-on-brand: #0f1713;
+  --color-brand-subtle: #1b3328;
+  --color-accent: #f0b65a;
+  --color-accent-text: #f0b65a;
+  --color-on-accent: #0f1713;
+  --color-accent-subtle: #3a2d14;
+
+  --color-surface: #141a17;
+  --color-surface-raised: #1c2420;
+  --color-surface-sunken: #111714;
+  --color-surface-hover: #232d28;
+  --color-ink: #e9eeea;
+  --color-ink-muted: #a6b2ab;
+  --color-border: #2c3731;
+  --color-border-strong: #6e7d75;
+  --color-overlay: rgb(0 0 0 / 0.6);
+
+  --status-success-bg: #1b3328;
+  --status-success-text: #7cc4a3;
+  --status-danger-bg: #3b211c;
+  --status-danger-text: #e27a66;
+  --status-attention-bg: #3a2d14;
+  --status-attention-text: #f0b65a;
+  --status-neutral-bg: #25302a;
+  --status-neutral-text: #a6b2ab;
+  --color-danger: #e27a66;
+  --color-on-danger: #0f1713;
+
+  --bubble-customer-bg: #1f5c45;
+  --bubble-customer-text: #e9eeea;
+  --bubble-customer-muted: rgb(233 238 234 / 0.86);
+  --bubble-customer-code-bg: rgb(0 0 0 / 0.24);
+  --bubble-ai-bg: #1c2420;
+  --bubble-agent-bg: #1f2e27;
+  --avatar-ai-bg: #25302a;
+  --avatar-ai-text: #a6b2ab;
+
+  --avatar-tone-1: #1b3328;
+  --avatar-tone-2: #3a2d14;
+  --avatar-tone-3: #3b261f;
+  --avatar-tone-4: #25302a;
+  --avatar-tone-5: #2f2a1d;
+
+  --shadow-popover: 0 4px 16px rgb(0 0 0 / 0.45), 0 1px 3px rgb(0 0 0 / 0.3);
+  --shadow-dialog: 0 16px 48px rgb(0 0 0 / 0.55), 0 2px 6px rgb(0 0 0 / 0.3);
+  --shadow-toast: 0 8px 24px rgb(0 0 0 / 0.5), 0 1px 3px rgb(0 0 0 / 0.3);
+
+  --focus-ring-color: #7cc4a3;
+  --focus-ring-on-brand: #e9eeea; /* 6.7:1 on the #1f5c45 bubble */
+}
