@@ -1,0 +1,392 @@
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import type { ChatMessage, Citation, SuggestedAction } from '../../lib/api/types';
+import { renderWithProviders } from '../../test/render';
+import { createRef, useState, type ReactNode } from 'react';
+import {
+  ConnectionBanner,
+  HandoffBanner,
+  hiddenMessageIds,
+  MessageBubble,
+  MessageCards,
+  SuggestedActions,
+  Transcript,
+  linkCitationMarkers,
+  shouldHideMessage,
+  type TranscriptHandle,
+} from '.';
+
+function msg(overrides: Partial<ChatMessage>): ChatMessage {
+  return {
+    id: 'msg_1',
+    conversation_id: 'cnv_1',
+    seq: 1,
+    role: 'customer',
+    author_name: 'Budi Santoso',
+    content: 'Halo',
+    state: 'COMPLETED',
+    client_message_id: 'c1',
+    reply_to_id: null,
+    citations: [],
+    cards: [],
+    suggested_actions: [],
+    attachments: [],
+    feedback: null,
+    created_at: '2026-09-27T07:30:00+00:00',
+    completed_at: null,
+    ...overrides,
+  };
+}
+
+/** Renders `render(props)` and returns a setter that re-renders the SAME tree with new props (no remount). */
+function renderLive<P>(initial: P, view: (props: P) => ReactNode, options?: Parameters<typeof renderWithProviders>[1]) {
+  let set: (next: P) => void = () => undefined;
+  function Live() {
+    const [props, setProps] = useState(initial);
+    set = setProps;
+    return <>{view(props)}</>;
+  }
+  const result = renderWithProviders(<Live />, options);
+  return { ...result, update: (next: P) => act(() => set(next)) };
+}
+
+const citation: Citation = {
+  ref: 'S1',
+  document_id: 'doc_1',
+  version_id: 'ver_1',
+  chunk_id: 'chk_1',
+  title: 'Kebijakan Refund',
+  version: '3.1',
+  doc_type: 'POLICY',
+  section: 'Pengembalian dana',
+  page: 2,
+  source_url: null,
+  effective_from: null,
+  snippet: 'Refund diproses maksimal 3 hari kerja.',
+  score: 0.8,
+};
+
+describe('MessageBubble', () => {
+  it('renders a customer message with its delivery state', () => {
+    renderWithProviders(<MessageBubble message={msg({ state: 'DELIVERED' })} viewer="customer" />, { lang: 'id' });
+    expect(screen.getByText('Halo')).toBeInTheDocument();
+    expect(screen.getByText('Diteruskan ke tim CS')).toBeInTheDocument();
+    expect(screen.getByText('14.30')).toBeInTheDocument();
+  });
+
+  it('offers "Send again" for a failed customer message', async () => {
+    const onRetry = vi.fn();
+    renderWithProviders(<MessageBubble message={msg({ state: 'FAILED' })} viewer="customer" onRetry={onRetry} />, { lang: 'en' });
+    expect(screen.getByText('Not sent')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Send again' }));
+    expect(onRetry).toHaveBeenCalled();
+  });
+
+  it('shows the outbox "sending" state', () => {
+    renderWithProviders(<MessageBubble message={{ ...msg({ state: 'RECEIVED' }), localStatus: 'sending' }} viewer="customer" />, { lang: 'en' });
+    expect(screen.getByText('Sending...')).toBeInTheDocument();
+  });
+
+  it('renders AI markdown safely with citation chips and a sources list', () => {
+    renderWithProviders(
+      <MessageBubble
+        message={msg({
+          role: 'ai',
+          author_name: 'AI Assistant',
+          content: '**Refund** diproses 3 hari [S1]. Lihat [S9].\n\n<script>alert(1)</script>',
+          citations: [citation],
+        })}
+        viewer="customer"
+      />,
+      { lang: 'id' },
+    );
+    expect(screen.getByText('Asisten AI')).toBeInTheDocument();
+    expect(screen.getByText('Refund').tagName).toBe('STRONG');
+    const chip = screen.getByRole('link', { name: 'Sumber S1: Kebijakan Refund' });
+    expect(chip).toHaveAttribute('href', '/knowledge/ver_1#chk_1');
+    expect(screen.getByText(/Lihat \[S9\]/)).toBeInTheDocument(); // unknown marker stays text
+    expect(document.querySelector('script')).toBeNull();
+    expect(screen.getByText('Sumber (1)')).toBeInTheDocument();
+  });
+
+  it('calls onCitationOpen instead of linking when provided', async () => {
+    const onOpen = vi.fn();
+    renderWithProviders(
+      <MessageBubble message={msg({ role: 'ai', content: 'Lihat [S1]', citations: [citation] })} viewer="customer" onCitationOpen={onOpen} />,
+      { lang: 'en' },
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Source S1: Kebijakan Refund' }));
+    expect(onOpen).toHaveBeenCalledWith(citation);
+  });
+
+  it('streams text with a caret, and shows typing before the first delta', () => {
+    const generating = msg({ id: 'msg_ai', role: 'ai', content: '', state: 'GENERATING' });
+    const { unmount } = renderWithProviders(<MessageBubble message={generating} viewer="customer" progressLabel="Mengecek status pesanan" />, {
+      lang: 'id',
+    });
+    expect(screen.getByText('Mengecek status pesanan')).toBeInTheDocument();
+    unmount();
+    renderWithProviders(<MessageBubble message={generating} viewer="customer" streamingText="Pesanan **Anda** sedang" />, { lang: 'id' });
+    expect(screen.getByText(/Pesanan Anda sedang/)).toBeInTheDocument();
+  });
+
+  it('renders agent messages with the name and a CS badge, system messages as notes', () => {
+    renderWithProviders(
+      <>
+        <MessageBubble message={msg({ id: 'a', role: 'agent', author_name: 'Dimas', content: 'Saya bantu cek ya' })} viewer="customer" />
+        <MessageBubble message={msg({ id: 's', role: 'system', author_name: 'System', content: 'Dimas bergabung' })} viewer="customer" />
+      </>,
+      { lang: 'id' },
+    );
+    expect(screen.getByText('Dimas')).toBeInTheDocument();
+    expect(screen.getByText('Tim CS')).toBeInTheDocument();
+    expect(screen.getByText('Dimas bergabung')).toBeInTheDocument();
+  });
+
+  it('shows attachment metadata (not the photo) to staff', () => {
+    renderWithProviders(
+      <MessageBubble
+        message={msg({ content: '[photo]', attachments: [{ id: 'att_1', filename: 'rusak.jpg', mime_type: 'image/jpeg', size: 2048 }] })}
+        viewer="staff"
+      />,
+      { lang: 'en' },
+    );
+    expect(screen.getByText('rusak.jpg')).toBeInTheDocument();
+    expect(screen.queryByText('[photo]')).not.toBeInTheDocument();
+  });
+});
+
+describe('hide rules and citation markers', () => {
+  it('hides orphaned AI placeholders', () => {
+    expect(shouldHideMessage(msg({ role: 'ai', content: '', state: 'COMPLETED' }))).toBe(true);
+    expect(shouldHideMessage(msg({ role: 'ai', content: '…', state: 'FAILED' }))).toBe(true);
+    expect(shouldHideMessage(msg({ role: 'ai', content: '', state: 'GENERATING' }))).toBe(false);
+    expect(shouldHideMessage(msg({ role: 'customer', content: '' }))).toBe(false);
+  });
+  it('only links markers with a matching citation', () => {
+    expect(linkCitationMarkers('A [S1] B [S2]', [citation])).toBe('A [S1](#cite-S1) B [S2]');
+  });
+});
+
+describe('MessageCards', () => {
+  it('renders order, refund and voucher cards and skips unknown kinds', () => {
+    renderWithProviders(
+      <MessageCards
+        cards={[
+          {
+            kind: 'order',
+            order_id: 'ORD-10001',
+            merchant: 'Warung Sedap',
+            status: 'DELIVERING',
+            status_label: 'sedang diantar',
+            total: 76000,
+            items: [{ name: 'Nasi Goreng', quantity: 2, price: 28000 }],
+            eta_at: '2026-09-27T08:00:00+00:00',
+            delivered_at: null,
+            courier: { name: 'Bambang', vehicle: 'Honda Beat' },
+            timeline: [{ at: '2026-09-27T07:00:00+00:00', event: 'PICKED_UP', description: 'Diambil kurir' }],
+          },
+          { kind: 'refund', refund_id: 'rfd_1', order_id: 'ORD-10001', amount: 38000, status: 'PENDING_APPROVAL', method: 'WALLET_CREDIT' },
+          {
+            kind: 'voucher',
+            code: 'HEMAT10',
+            title: 'Diskon 10%',
+            valid: false,
+            failed_condition: 'MIN_SPEND',
+            conditions: [
+              { condition: 'ACTIVE', passed: true, detail: 'Voucher aktif' },
+              { condition: 'MIN_SPEND', passed: false, detail: 'Minimal Rp50.000' },
+              { condition: 'PAYMENT_METHOD', passed: null, detail: 'Belum ada data keranjang' },
+            ],
+          },
+          { kind: 'mystery' } as never,
+        ]}
+      />,
+      { lang: 'id' },
+    );
+    const order = screen.getByRole('article', { name: 'Pesanan ORD-10001' });
+    expect(within(order).getByText('Sedang diantar')).toBeInTheDocument();
+    expect(within(order).getByText('Rp76.000')).toBeInTheDocument();
+    expect(within(order).getByText('Bambang, Honda Beat')).toBeInTheDocument();
+    expect(within(order).getByText('27 Sep 2026, 15.00 WIB')).toBeInTheDocument();
+    const refund = screen.getByRole('article', { name: 'Refund' });
+    expect(within(refund).getByText('Menunggu persetujuan')).toBeInTheDocument();
+    expect(within(refund).getByText('Saldo akun')).toBeInTheDocument();
+    const voucher = screen.getByRole('article', { name: 'Voucher HEMAT10' });
+    expect(within(voucher).getByText('Tidak bisa dipakai')).toBeInTheDocument();
+    expect(within(voucher).getByText('Tidak terpenuhi')).toBeInTheDocument();
+    expect(within(voucher).getByText('Belum bisa dicek')).toBeInTheDocument();
+    expect(screen.getAllByRole('article')).toHaveLength(3);
+  });
+});
+
+describe('SuggestedActions', () => {
+  const actions: SuggestedAction[] = [
+    { label: 'Ya, batalkan', action: { type: 'confirm', action_id: 'pa_1', intent: 'CANCEL_ORDER' } },
+    { label: 'Hubungi Customer Service', action: { type: 'handoff' } },
+  ];
+  it('sends the action once and disables the set', async () => {
+    const onAction = vi.fn();
+    renderWithProviders(<SuggestedActions actions={actions} onAction={onAction} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Ya, batalkan' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Hubungi Customer Service' }));
+    expect(onAction).toHaveBeenCalledTimes(1);
+    expect(onAction).toHaveBeenCalledWith(actions[0]);
+    expect(screen.getByRole('button', { name: 'Hubungi Customer Service' })).toBeDisabled();
+  });
+  it('enables the chips again when the send fails or the resetKey changes', async () => {
+    let fail: (e: Error) => void = () => undefined;
+    const onAction = vi.fn(() => new Promise<void>((_, reject) => (fail = reject)));
+    const { update } = renderLive({ resetKey: 1, pendingIndex: undefined as number | null | undefined }, (p) => (
+      <SuggestedActions actions={actions} onAction={onAction} resetKey={p.resetKey} pendingIndex={p.pendingIndex} />
+    ));
+    await userEvent.click(screen.getByRole('button', { name: 'Ya, batalkan' }));
+    expect(screen.getByRole('button', { name: 'Ya, batalkan' })).toBeDisabled();
+    await act(async () => {
+      fail(new Error('offline'));
+      await Promise.resolve();
+    });
+    expect(screen.getByRole('button', { name: 'Ya, batalkan' })).toBeEnabled();
+
+    onAction.mockImplementation(() => new Promise<void>(() => undefined));
+    await userEvent.click(screen.getByRole('button', { name: 'Hubungi Customer Service' }));
+    expect(screen.getByRole('button', { name: 'Ya, batalkan' })).toBeDisabled();
+    update({ resetKey: 2, pendingIndex: undefined });
+    expect(screen.getByRole('button', { name: 'Ya, batalkan' })).toBeEnabled();
+    update({ resetKey: 2, pendingIndex: 0 });
+    expect(screen.getByRole('button', { name: 'Ya, batalkan' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Hubungi Customer Service' })).toBeDisabled();
+  });
+  it('renders nothing for staff', () => {
+    const { container } = renderWithProviders(<SuggestedActions actions={actions} onAction={() => undefined} viewer="staff" />);
+    expect(container.querySelector('button')).toBeNull();
+  });
+});
+
+describe('banners', () => {
+  it('handoff banner per status, never showing the queue', () => {
+    const { rerender } = renderWithProviders(<HandoffBanner status="WAITING_FOR_AGENT" caseReference="CS-7F2A91" viewer="customer" />, {
+      lang: 'id',
+    });
+    expect(screen.getByRole('status')).toHaveTextContent('menghubungkan Anda');
+    expect(screen.getByText('CS-7F2A91')).toBeInTheDocument();
+    rerender(<HandoffBanner status="AI_ACTIVE" viewer="customer" />);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('resolved banner offers a new conversation', async () => {
+    const onStartNew = vi.fn();
+    renderWithProviders(<HandoffBanner status="CLOSED" viewer="customer" onStartNew={onStartNew} />, { lang: 'en' });
+    await userEvent.click(screen.getByRole('button', { name: 'Start a new conversation' }));
+    expect(onStartNew).toHaveBeenCalled();
+  });
+
+  it('connection banner only while reconnecting or stopped', async () => {
+    const onRetry = vi.fn();
+    const { rerender } = renderWithProviders(<ConnectionBanner state="open" />, { lang: 'en' });
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    rerender(<ConnectionBanner state="reconnecting" onRetry={onRetry} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Reconnect now' }));
+    expect(onRetry).toHaveBeenCalled();
+  });
+});
+
+describe('Transcript', () => {
+  it('orders by the given list, adds WIB day separators and hides placeholders', () => {
+    renderWithProviders(
+      <Transcript
+        label="Percakapan"
+        viewer="customer"
+        messages={[
+          msg({ id: 'm1', seq: 1, created_at: '2026-01-05T03:00:00+00:00', content: 'Senin' }),
+          msg({ id: 'm2', seq: 2, created_at: '2026-01-06T03:00:00+00:00', content: 'Selasa' }),
+          msg({ id: 'm3', seq: 3, role: 'ai', content: '', state: 'COMPLETED', created_at: '2026-01-06T03:00:01+00:00' }),
+        ]}
+      />,
+      { lang: 'en' },
+    );
+    const region = screen.getByRole('region', { name: 'Percakapan' });
+    const items = within(region).getAllByRole('listitem');
+    expect(items).toHaveLength(4); // 2 day separators + 2 visible messages
+    expect(items[0]).toHaveTextContent('Monday, 5 January 2026');
+    expect(items[2]).toHaveTextContent('Tuesday, 6 January 2026');
+    expect(region.querySelector('[data-message-id="m3"]')).toBeNull();
+  });
+
+  it('renders the empty state and footers for the latest AI message', () => {
+    const { unmount } = renderWithProviders(<Transcript label="x" viewer="customer" messages={[]} empty={<p>Selamat datang</p>} />);
+    expect(screen.getByText('Selamat datang')).toBeInTheDocument();
+    unmount();
+    renderWithProviders(
+      <Transcript
+        label="x"
+        viewer="customer"
+        messages={[msg({ id: 'a1', role: 'ai', content: 'Satu' }), msg({ id: 'a2', seq: 2, role: 'ai', content: 'Dua' })]}
+        renderMessageFooter={(m, { isLatestAi }) => (isLatestAi ? <span>footer-{m.id}</span> : null)}
+      />,
+    );
+    expect(screen.getByText('footer-a2')).toBeInTheDocument();
+    expect(screen.queryByText('footer-a1')).not.toBeInTheDocument();
+  });
+
+  it('hides an orphaned AI placeholder (crashed turn) but never a live one', () => {
+    const customer = msg({ id: 'c1', seq: 1, state: 'FAILED' });
+    const orphanByReply = msg({ id: 'a1', seq: 2, role: 'ai', content: '', state: 'GENERATING', reply_to_id: 'c1' });
+    const c2 = msg({ id: 'c2', seq: 3, content: 'Halo lagi', state: 'PROCESSING' });
+    const orphanByLater = msg({ id: 'a2', seq: 4, role: 'ai', content: '', state: 'GENERATING', reply_to_id: 'c2' });
+    const apology = msg({ id: 'a3', seq: 5, role: 'ai', content: 'Maaf, ada gangguan.', state: 'COMPLETED' });
+    const live = msg({ id: 'a4', seq: 6, role: 'ai', content: '', state: 'GENERATING' });
+    const list = [customer, orphanByReply, c2, orphanByLater, apology, live];
+    expect([...hiddenMessageIds(list)].sort()).toEqual(['a1', 'a2']);
+    // A placeholder that starts streaming shows again.
+    expect([...hiddenMessageIds(list, { a2: 'Sebentar' })]).toEqual(['a1']);
+
+    renderWithProviders(<Transcript label="Percakapan" viewer="staff" messages={list} />, { lang: 'en' });
+    const region = screen.getByRole('region', { name: 'Percakapan' });
+    expect(region.querySelector('[data-message-id="a1"]')).toBeNull();
+    expect(region.querySelector('[data-message-id="a2"]')).toBeNull();
+    expect(region.querySelector('[data-message-id="a4"]')).not.toBeNull();
+  });
+
+  it('marks content with the conversation language when it differs from the UI', () => {
+    renderWithProviders(
+      <Transcript
+        label="Percakapan"
+        viewer="staff"
+        contentLang="en"
+        messages={[msg({ id: 'm1', content: 'Where is my order?' }), msg({ id: 'm2', seq: 2, role: 'ai', content: 'On its way.' })]}
+      />,
+      { lang: 'id' },
+    );
+    expect(screen.getByText('Where is my order?')).toHaveAttribute('lang', 'en');
+    expect(screen.getByText('On its way.').closest('[lang]')).toHaveAttribute('lang', 'en');
+  });
+
+  it('jumps to the bottom on pinToBottomKey and through the ref handle', async () => {
+    const ref = createRef<TranscriptHandle>();
+    const two = [msg({ id: 'm1' }), msg({ id: 'm2', seq: 2 })];
+    const three = [...two, msg({ id: 'm3', seq: 3 })];
+    const { update } = renderLive({ messages: two, pin: 0 }, (p) => (
+      <Transcript ref={ref} label="Percakapan" viewer="customer" messages={p.messages} pinToBottomKey={p.pin} />
+    ));
+    const scroller = screen.getByRole('region', { name: 'Percakapan' });
+    let top = 0;
+    Object.defineProperty(scroller, 'scrollHeight', { value: 2000, configurable: true });
+    Object.defineProperty(scroller, 'clientHeight', { value: 300, configurable: true });
+    Object.defineProperty(scroller, 'scrollTop', { get: () => top, set: (v: number) => (top = v), configurable: true });
+    fireEvent.scroll(scroller);
+    // Scrolling up alone is not "new messages".
+    expect(screen.queryByRole('button', { name: 'Jump to the latest message' })).not.toBeInTheDocument();
+    update({ messages: three, pin: 0 });
+    expect(top).toBe(0); // the reader scrolled up: no auto-scroll, a pill instead
+    expect(screen.getByRole('button', { name: 'Jump to the latest message' })).toBeInTheDocument();
+    update({ messages: three, pin: 1 });
+    expect(top).toBe(2000);
+    expect(screen.queryByRole('button', { name: 'Jump to the latest message' })).not.toBeInTheDocument();
+    top = 0;
+    act(() => ref.current?.scrollToBottom());
+    expect(top).toBe(2000);
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Jump to the latest message' })).not.toBeInTheDocument());
+  });
+});

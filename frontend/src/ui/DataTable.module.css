@@ -1,0 +1,206 @@
+.scroller {
+  position: relative;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.scroller:focus-visible {
+  outline-offset: -2px;
+}
+
+.table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--text-sm);
+}
+
+.caption {
+  padding: var(--space-3) var(--space-4);
+  text-align: left;
+  font-weight: var(--weight-semibold);
+}
+
+.th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface-sunken);
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.td {
+  padding: var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  text-align: start; /* row-header <th> cells would otherwise be centred by the UA */
+  vertical-align: top;
+}
+
+.table tbody tr:last-child .td {
+  border-bottom: 0;
+}
+
+.table tbody tr:hover .td {
+  background: var(--color-surface-hover);
+}
+
+.selected .td {
+  background: var(--color-brand-subtle);
+}
+
+.clickable {
+  cursor: pointer;
+}
+
+.focusable:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: -2px;
+}
+
+.focusable:focus-visible .td {
+  background: var(--color-surface-hover);
+}
+
+.expandedParent .td {
+  border-bottom-color: transparent;
+}
+
+.expandedRow .expandedCell {
+  padding-top: 0;
+  background: var(--color-surface);
+}
+
+.table tbody tr.expandedRow:hover .td {
+  background: var(--color-surface);
+}
+
+.alignEnd {
+  text-align: right;
+}
+
+.alignCenter {
+  text-align: center;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.sortButton {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-1));
+  padding: var(--space-1);
+  border-radius: 4px;
+  color: inherit;
+  font: inherit;
+  text-transform: inherit;
+}
+
+.sortButton:hover {
+  color: var(--color-ink);
+}
+
+.sortIcon {
+  opacity: 0.45;
+}
+
+.sorted .sortIcon {
+  opacity: 1;
+  color: var(--color-brand);
+}
+
+.emptyCell {
+  padding: 0;
+}
+
+/* Stacked layout: each row becomes a card on small screens (no horizontal scrolling at all). */
+@media (max-width: 640px) {
+  .stack thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .stack,
+  .stack tbody,
+  .stack tr,
+  .stack .td {
+    display: block;
+    width: 100%;
+  }
+
+  .stack tr {
+    padding: var(--space-3) var(--space-4);
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .stack tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .stack .td {
+    display: grid;
+    grid-template-columns: minmax(96px, 38%) 1fr;
+    gap: var(--space-2);
+    padding: var(--space-1) 0;
+    border: 0;
+    text-align: left;
+  }
+
+  .stack .td::before {
+    content: attr(data-label);
+    color: var(--color-ink-muted);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+  }
+
+  .stack .td[data-label=''] {
+    display: block;
+  }
+
+  .stack .td[data-label='']::before {
+    content: none;
+  }
+
+  .stack tbody tr:hover .td {
+    background: transparent;
+  }
+}
+
+/* ---- Pagination ---- */
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-3) 0;
+}
+
+.pageInfo {
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+}
+
+.pageButtons {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.loadMore {
+  display: flex;
+  justify-content: center;
+  padding: var(--space-4) 0;
+}

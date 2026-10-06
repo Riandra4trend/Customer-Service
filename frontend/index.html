@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#FBF8F2" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#141A17" media="(prefers-color-scheme: dark)" />
+    <!-- No favicon on purpose: there is no logo yet. The empty data URL stops the browser asking for /favicon.ico. -->
+    <link rel="icon" href="data:," />
+    <title>Customer Service Platform</title>
+    <script>
+      // Apply the saved theme and language before first paint (the providers take over after mount).
+      (function () {
+        try {
+          var t = localStorage.getItem('cs.theme');
+          var dark = t === 'dark' || ((t === null || t === 'system') && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+          document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+          var l = localStorage.getItem('cs.lang');
+          if (l === 'id' || l === 'en') document.documentElement.lang = l;
+          else document.documentElement.lang = (navigator.language || 'id').toLowerCase().indexOf('id') === 0 ? 'id' : 'en';
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

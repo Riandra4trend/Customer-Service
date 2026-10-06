@@ -1,0 +1,122 @@
+.markdown {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.markdown > * + * {
+  margin-top: 0.6em;
+}
+
+.markdown p {
+  margin: 0;
+}
+
+.markdown ul,
+.markdown ol {
+  margin: 0;
+  padding-left: 1.3em;
+}
+
+.markdown li + li {
+  margin-top: 0.2em;
+}
+
+.markdown strong {
+  font-weight: var(--weight-semibold);
+}
+
+.markdown a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+.markdown code {
+  padding: 0 0.3em;
+  border-radius: 4px;
+  background: var(--color-surface-sunken);
+  color: var(--color-ink);
+}
+
+.markdown pre {
+  overflow-x: auto;
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-sunken);
+}
+
+.markdown pre code {
+  padding: 0;
+  background: none;
+}
+
+.markdown blockquote {
+  margin: 0;
+  padding-left: var(--space-3);
+  border-left: 3px solid var(--color-border-strong);
+  color: var(--color-ink-muted);
+}
+
+.markdown hr {
+  border: 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.heading {
+  font-weight: var(--weight-semibold);
+}
+
+.tableWrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.markdown table {
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.markdown th,
+.markdown td {
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--color-border);
+  text-align: left;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.9em;
+  height: 1.45em;
+  margin: 0 0.1em;
+  padding: 0 0.35em;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 4px;
+  background: var(--color-surface-raised);
+  color: var(--color-brand);
+  font-family: var(--font-mono);
+  font-size: 0.72em;
+  font-weight: var(--weight-medium);
+  line-height: 1;
+  vertical-align: 0.25em;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.chip:hover {
+  border-color: var(--color-brand);
+  color: var(--color-brand-strong);
+  text-decoration: none;
+}
+
+.onBrand .chip {
+  background: transparent;
+  border-color: currentColor;
+  color: inherit;
+}
+
+.onBrand code {
+  background: var(--bubble-customer-code-bg);
+  color: inherit;
+}

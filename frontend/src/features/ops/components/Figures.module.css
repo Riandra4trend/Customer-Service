@@ -1,0 +1,286 @@
+/*
+ * Figures shared by the Ops pages. Chart hues come from tokens only:
+ *   series "brand": what the AI handled (brand green; the stronger step in dark mode),
+ *   series "muted": what went to a person (the strong border gray).
+ * Pair validated with the dataviz script: CVD dE 20.6 light / 18.9 dark, normal-vision dE 23.1 / 20.0.
+ */
+.seriesBrand {
+  --series: var(--color-brand);
+  background: var(--series);
+}
+
+:global(:root[data-theme='dark']) .seriesBrand {
+  --series: var(--color-brand-strong);
+}
+
+.seriesMuted {
+  background: var(--color-border-strong);
+}
+
+/* ---- stat grid ---- */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: var(--space-4) var(--space-5);
+  margin: 0;
+}
+
+.cols2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.cols3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.cols4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@media (max-width: 720px) {
+  .cols3,
+  .cols4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.wide {
+  grid-column: span 2;
+}
+
+.label {
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-tight);
+}
+
+.value {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+  color: var(--color-ink);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-semibold);
+  line-height: 1.2;
+  /* Standalone figures keep proportional digits (tabular only in columns). */
+  font-variant-numeric: proportional-nums;
+}
+
+.valueMissing {
+  color: var(--color-ink-muted);
+  font-size: var(--text-md);
+  font-weight: var(--weight-medium);
+}
+
+.attention {
+  color: var(--status-attention-text);
+}
+
+.danger {
+  color: var(--status-danger-text);
+}
+
+.toneIcon {
+  flex-shrink: 0;
+}
+
+.hint {
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-normal);
+}
+
+/* ---- bar list ---- */
+.barList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.barRow {
+  display: grid;
+  grid-template-columns: minmax(0, 11rem) minmax(48px, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.barLabel {
+  min-width: 0;
+  color: var(--color-ink);
+}
+
+.barTrack {
+  display: block;
+  height: 10px;
+}
+
+.barFill {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  /* Square at the baseline, rounded at the data end. */
+  border-radius: 0 4px 4px 0;
+  background: var(--color-brand);
+}
+
+:global(:root[data-theme='dark']) .barFill {
+  background: var(--color-brand-strong);
+}
+
+.barDanger,
+:global(:root[data-theme='dark']) .barDanger {
+  background: var(--color-danger);
+}
+
+.barZero {
+  min-width: 0;
+}
+
+.barValue {
+  color: var(--color-ink);
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.barNote {
+  color: var(--color-ink-muted);
+  font-weight: var(--weight-regular);
+}
+
+@media (max-width: 480px) {
+  .barRow {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: var(--space-1);
+  }
+
+  .barTrack {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+
+/* ---- split bar ---- */
+.split {
+  margin: 0;
+}
+
+.splitTrack {
+  display: flex;
+  gap: 2px;
+  height: 14px;
+}
+
+.splitPart {
+  display: block;
+  min-width: 4px;
+  height: 100%;
+}
+
+.splitPart:first-child {
+  border-radius: 4px 0 0 4px;
+}
+
+.splitPart:last-child {
+  border-radius: 0 4px 4px 0;
+}
+
+.splitPart:only-child {
+  border-radius: 4px;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.legendItem {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.swatch {
+  flex-shrink: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  align-self: center;
+}
+
+.legendValue {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  color: var(--color-ink);
+}
+
+.legendLabel {
+  color: var(--color-ink-muted);
+}
+
+/* ---- meter ---- */
+.meter {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.meterTrack {
+  position: relative;
+  height: 10px;
+  border-radius: 4px;
+  background: var(--color-brand-subtle);
+}
+
+.meterFill {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--color-brand);
+}
+
+:global(:root[data-theme='dark']) .meterFill {
+  background: var(--color-brand-strong);
+}
+
+.meterRef {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--color-ink);
+}
+
+.meterScale {
+  position: relative;
+  height: 1.2em;
+  font-size: var(--text-xs);
+  color: var(--color-ink-muted);
+}
+
+.meterRefLabel {
+  position: absolute;
+  top: 0;
+  white-space: nowrap;
+  transform: translateX(-2px);
+}

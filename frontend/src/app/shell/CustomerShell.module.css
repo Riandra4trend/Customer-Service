@@ -1,0 +1,119 @@
+.shell {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  min-height: 100dvh;
+  background: var(--color-surface);
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-shrink: 0;
+  min-height: var(--header-height);
+  padding: var(--space-2) var(--space-4);
+  padding-top: max(var(--space-2), env(safe-area-inset-top));
+  border-bottom: 1px solid var(--color-border);
+  /* A quiet brand band: the one warm surface of the frame (brand-subtle only, no new colours). */
+  background: var(--color-brand-subtle);
+}
+
+.brand {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.greeting {
+  overflow: hidden;
+  color: var(--color-ink);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Secondary: the product name under the greeting, still a link home. */
+.wordmark {
+  align-self: flex-start;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  line-height: 1.5;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wordmark:hover {
+  color: var(--color-ink);
+  text-decoration: underline;
+}
+
+.wordmarkOnly {
+  color: var(--color-ink);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+/* Touch layouts: a 44px tall tap target without growing the header (the extra height overlaps the padding). */
+@media (pointer: coarse) {
+  .wordmark {
+    line-height: var(--tap-target);
+    margin-block: calc((var(--tap-target) - 1.5em) / -2);
+  }
+
+  .wordmarkOnly {
+    margin-block: 0;
+  }
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-shrink: 0;
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  max-width: 920px;
+  margin: 0 auto;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.content:focus {
+  outline: none;
+}
+
+/* Desktop: the chat sits in a warm raised frame. */
+@media (min-width: 768px) {
+  .content {
+    margin: var(--space-5) auto;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface-raised);
+    overflow: hidden;
+    width: calc(100% - 2 * var(--space-6));
+  }
+
+  /* Header content lines up with the chat frame below (max 920px, centred). */
+  .header {
+    padding: var(--space-2) max(var(--space-6), calc((100% - 920px) / 2));
+  }
+}
+
+.scrollContent {
+  overflow-y: auto;
+}
