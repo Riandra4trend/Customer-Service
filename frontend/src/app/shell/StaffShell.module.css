@@ -1,0 +1,336 @@
+.shell {
+  display: flex;
+  min-height: 100dvh;
+  background: var(--color-surface);
+}
+
+/* ---------------- Sidebar (desktop) ---------------- */
+.sidebar {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-sidebar);
+  display: flex;
+  flex-direction: column;
+  width: var(--sidebar-width);
+  height: 100dvh;
+  flex-shrink: 0;
+  border-right: 1px solid var(--color-border);
+  background: var(--color-surface-raised);
+  transition: width var(--duration-base) var(--ease-standard);
+}
+
+.collapsed .sidebar {
+  width: var(--sidebar-width-collapsed);
+}
+
+/* Same height as the top bar, so both header rules line up across the seam. */
+.brand {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  flex-shrink: 0;
+  height: var(--header-height);
+  padding: 0 var(--space-5);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.wordmark {
+  color: var(--color-ink);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  text-decoration: none;
+}
+
+.wordmark:hover {
+  color: var(--color-ink);
+}
+
+.brandSub {
+  margin-top: 2px;
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+}
+
+.collapsed .brand {
+  align-items: center;
+  padding: 0;
+}
+
+.nav {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--space-3);
+}
+
+.collapsed .nav {
+  padding: var(--space-3) var(--space-2);
+}
+
+.navList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.navLink {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+}
+
+.navLink:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-ink);
+  text-decoration: none;
+}
+
+.navLink[aria-current='page'] {
+  background: var(--color-brand-subtle);
+  color: var(--color-brand);
+}
+
+.navLink[aria-current='page']::before {
+  content: '';
+  position: absolute;
+  left: -12px;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--color-brand);
+}
+
+.collapsed .navLink[aria-current='page']::before {
+  left: -8px;
+}
+
+.navLabel {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.navBadge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+}
+
+.collapsed .navLink {
+  justify-content: center;
+  padding: 0;
+}
+
+.collapsed .navBadge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 18px;
+  height: 16px;
+  padding: 0 4px;
+  font-size: 10px;
+}
+
+.sidebarFooter {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-top: 1px solid var(--color-border);
+}
+
+.collapsed .sidebarFooter {
+  align-items: center;
+  padding: var(--space-3) var(--space-2);
+}
+
+.user {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.userText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.userName {
+  overflow: hidden;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.userRole {
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+}
+
+.footerRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.collapsed .footerRow {
+  flex-direction: column;
+}
+
+/* ---------------- Main column ---------------- */
+.mainColumn {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-sticky);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--header-height);
+  padding: 0 var(--space-6);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.topbarBrand {
+  display: none;
+}
+
+.topbarSpacer {
+  flex: 1;
+}
+
+.main {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  max-width: var(--content-max);
+  margin: 0 auto;
+  padding: var(--space-6);
+}
+
+.main:focus {
+  outline: none;
+}
+
+/* useStaffShellLayout('fill'): the page owns the whole area under the top bar and scrolls its own panes. */
+.mainFill {
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - var(--header-height));
+  max-width: none;
+  padding: 0;
+  overflow: hidden;
+}
+
+.mobileOnly {
+  display: none;
+}
+
+/* Mobile nav drawer content */
+.drawerNav {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.drawerNav .nav {
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-5);
+}
+
+.drawerFooter {
+  padding: var(--space-4) var(--space-5);
+  border-top: 1px solid var(--color-border);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+@media (max-width: 1023px) {
+  .sidebar {
+    display: none;
+  }
+
+  .mobileOnly {
+    display: inline-flex;
+  }
+
+  .topbar {
+    padding: 0 var(--space-3);
+    padding-left: max(var(--space-3), env(safe-area-inset-left));
+    padding-right: max(var(--space-3), env(safe-area-inset-right));
+  }
+
+  .topbarBrand {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--color-ink);
+    font-size: var(--text-md);
+    font-weight: var(--weight-semibold);
+    text-decoration: none;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .main {
+    padding: var(--space-4);
+  }
+
+  .mainFill {
+    padding: 0;
+  }
+}
+
+/* Touch layouts: the wordmark link is a full 44px tap target. */
+@media (pointer: coarse) {
+  .topbarBrand {
+    line-height: var(--tap-target);
+  }
+}
+
+@media (max-width: 480px) {
+  .topbarBrand {
+    font-size: var(--text-sm);
+  }
+
+  .main {
+    padding: var(--space-4) var(--space-3);
+  }
+
+  .mainFill {
+    padding: 0;
+  }
+}

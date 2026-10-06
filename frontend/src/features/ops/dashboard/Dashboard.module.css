@@ -1,0 +1,399 @@
+/* Ops dashboard layout. Rhythm: a distinct "right now" band first, then the window's panels in rows of varied
+ * width (conversations beside the activity chart, AI across, three compact panels, two lists, the tool table). */
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.freshness {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.freshText {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  transition: opacity var(--duration-base) var(--ease-standard);
+}
+
+/* A new window is loading: hold the previous numbers, visibly quieter, without a layout jump. */
+.dimmed {
+  opacity: 0.55;
+}
+
+.staleBanner {
+  margin-bottom: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--status-danger-bg);
+  color: var(--status-danger-text);
+  font-size: var(--text-sm);
+}
+
+.autoNote {
+  margin-top: var(--space-5);
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+}
+
+.muted {
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+}
+
+.footnote {
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+}
+
+.sectionTitle {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+
+.sectionNote {
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+}
+
+/* ---- right now ---- */
+.now {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.nowHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+}
+
+.nowBody {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: var(--space-4);
+}
+
+.hero {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-5) var(--space-6);
+  border-radius: var(--radius-md);
+}
+
+.heroAttention {
+  background: var(--status-attention-bg);
+}
+
+.heroCalm {
+  background: var(--status-success-bg);
+}
+
+.heroLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+}
+
+/* The one hero figure on the page (same sans, proportional digits). */
+.heroFigure {
+  color: var(--status-attention-text);
+  font-size: 3.5rem;
+  font-weight: var(--weight-semibold);
+  line-height: 1;
+  letter-spacing: -0.01em;
+}
+
+.heroLabel {
+  color: var(--color-ink);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+}
+
+.heroCheck {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-raised);
+  color: var(--status-success-text);
+  align-self: center;
+}
+
+.heroLabelCalm {
+  color: var(--status-success-text);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+
+.heroBody {
+  max-width: 56ch;
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+}
+
+.heroAction {
+  margin-top: var(--space-1);
+}
+
+.nowStats {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-4);
+  margin: 0;
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+}
+
+.nowStat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.nowStat dt {
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+}
+
+.nowStat dd {
+  margin: 0;
+}
+
+.nowValue {
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-semibold);
+  line-height: 1.15;
+}
+
+.nowValueSmall {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+
+.nowHint {
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+}
+
+/* ---- windowed section ---- */
+.windowSection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.windowTitle {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+
+.panel {
+  min-width: 0;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.subBlock {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.subTitle {
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.rowTop {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: var(--space-4);
+}
+
+.rowThree {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.rowTwo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.chartPanel {
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+}
+
+.chartEmpty {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-2);
+  height: 100%;
+  min-height: 160px;
+}
+
+.chartEmptyTitle {
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+/* ---- AI panel ---- */
+.aiLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+  gap: var(--space-5) var(--space-6);
+}
+
+.aiSide {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-left: var(--space-6);
+  border-left: 1px solid var(--color-border);
+}
+
+.calloutAttention,
+.calloutCalm {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+}
+
+.calloutAttention {
+  background: var(--status-attention-bg);
+  color: var(--status-attention-text);
+}
+
+.calloutCalm {
+  background: var(--status-success-bg);
+  color: var(--status-success-text);
+}
+
+/* ---- meters ---- */
+.meterHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.meterValue {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+
+/* ---- tool usage ---- */
+.toolLink {
+  font-family: var(--font-mono);
+  font-size: 0.95em;
+}
+
+.usageTotals {
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+}
+
+.tableEmpty {
+  padding: var(--space-6) var(--space-4);
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
+/* ---- skeleton ---- */
+.skeletonNow {
+  display: block;
+}
+
+/* ---- responsive ---- */
+@media (max-width: 1100px) {
+  .rowThree {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .rowThree > :last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 960px) {
+  .rowTop,
+  .rowTwo,
+  .aiLayout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .aiSide {
+    padding-left: 0;
+    padding-top: var(--space-4);
+    border-left: 0;
+    border-top: 1px solid var(--color-border);
+  }
+}
+
+@media (max-width: 720px) {
+  .nowBody,
+  .rowThree {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hero {
+    padding: var(--space-4);
+  }
+
+  .heroFigure {
+    font-size: 3rem;
+  }
+
+  .controls {
+    width: 100%;
+  }
+}

@@ -1,0 +1,145 @@
+.notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  border: 1px solid transparent;
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+}
+
+.attention {
+  background: var(--status-attention-bg);
+  border-color: var(--color-accent);
+}
+
+.attention .icon {
+  color: var(--status-attention-text);
+}
+
+.brand {
+  background: var(--color-brand-subtle);
+}
+
+.brand .icon {
+  color: var(--color-brand);
+}
+
+.success {
+  background: var(--status-success-bg);
+}
+
+.neutral {
+  background: var(--status-neutral-bg);
+}
+
+.icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.title {
+  font-weight: var(--weight-semibold);
+}
+
+.body {
+  color: var(--color-ink);
+}
+
+.reference {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  margin-top: var(--space-1);
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+}
+
+.refValue {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+}
+
+.action {
+  flex-shrink: 0;
+  align-self: center;
+}
+
+/* ---------- resolved: replaces the composer */
+.ended {
+  flex-shrink: 0;
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--color-border);
+  background: var(--color-surface-raised);
+}
+
+.endedInner {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  max-width: 820px;
+  margin-inline: auto;
+  font-size: var(--text-sm);
+}
+
+.endedIcon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin: 0;
+  border-radius: var(--radius-full);
+  background: var(--status-success-bg);
+  color: var(--status-success-text);
+}
+
+.endedInner .text {
+  min-width: 220px;
+}
+
+.endedActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+@media (max-width: 640px) {
+  .ended {
+    padding: var(--space-3);
+  }
+
+  .endedActions {
+    width: 100%;
+  }
+
+  .endedActions > * {
+    flex: 1 1 auto;
+  }
+}
+
+.reopened {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+  text-align: center;
+}

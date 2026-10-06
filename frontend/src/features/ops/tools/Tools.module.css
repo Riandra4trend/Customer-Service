@@ -1,0 +1,381 @@
+.loading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3) var(--space-5);
+  margin-bottom: var(--space-6);
+}
+
+.search {
+  flex: 1 1 260px;
+  max-width: 420px;
+}
+
+.count {
+  margin-left: auto;
+  padding-bottom: var(--space-2);
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+}
+
+.groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.groupTitle {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+
+.groupCount {
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+}
+
+/* Financial limits: a sunken note beside the money-moving tools (neutral, nothing here needs action). */
+.limits {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+}
+
+.limitsTitle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.limitsList {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--space-1) var(--space-6);
+  margin: 0;
+  padding-left: var(--space-5);
+  font-size: var(--text-sm);
+}
+
+.toolList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.tool {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+  scroll-margin-top: calc(var(--header-height) + var(--space-4));
+}
+
+/* Arrived here from a link on the dashboard. */
+.targeted {
+  border-color: var(--color-brand);
+  box-shadow: 0 0 0 1px var(--color-brand);
+}
+
+.toolHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+
+.toolName {
+  font-family: var(--font-mono);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.toolName:focus {
+  outline: none;
+}
+
+.toolName:focus-visible {
+  outline: var(--focus-outline);
+}
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.description {
+  max-width: var(--reading-max);
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+}
+
+.meta {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-3) var(--space-6);
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.meta dt {
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+}
+
+.meta dd {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.heldBy {
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+}
+
+.schema {
+  border-top: 1px solid var(--color-border);
+  padding-top: var(--space-2);
+}
+
+.summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 32px;
+  padding: 0 var(--space-2);
+  margin-left: calc(var(--space-2) * -1);
+  border-radius: var(--radius-sm);
+  color: var(--color-brand);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+  list-style: none;
+}
+
+.summary::-webkit-details-marker {
+  display: none;
+}
+
+.summary:hover {
+  background: var(--color-surface-hover);
+}
+
+.summaryIcon {
+  transition: transform var(--duration-fast) var(--ease-standard);
+}
+
+.schema[open] .summaryIcon {
+  transform: rotate(180deg);
+}
+
+.schemaBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding-top: var(--space-3);
+}
+
+.muted {
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+}
+
+.argsWrap {
+  overflow-x: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.args {
+  width: 100%;
+  font-size: var(--text-sm);
+}
+
+.args th,
+.args td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  vertical-align: top;
+  font-weight: var(--weight-regular);
+}
+
+.args thead th {
+  background: var(--color-surface-sunken);
+  color: var(--color-ink-muted);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+.args tbody tr:last-child th,
+.args tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.args tbody th {
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+.constraint {
+  display: block;
+  white-space: nowrap;
+}
+
+.enumBlock {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.enums {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.enumChip {
+  padding: 0 var(--space-1);
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-surface-sunken);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.outputs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.outputsTitle {
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+}
+
+.outputList {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.outputList > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.outputList dt {
+  font-weight: var(--weight-medium);
+}
+
+.outputList dd {
+  margin: 0;
+  min-width: 0;
+  color: var(--color-ink-muted);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 720px) {
+  .meta {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tool {
+    padding: var(--space-4);
+  }
+
+  .count {
+    margin-left: 0;
+    padding-bottom: 0;
+  }
+
+  /* The argument table becomes one card per argument. */
+  .argsWrap {
+    border: 0;
+  }
+
+  .args thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .args,
+  .args tbody,
+  .args tr,
+  .args th,
+  .args td {
+    display: block;
+    width: 100%;
+  }
+
+  .args tr {
+    padding: var(--space-2) 0;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .args th,
+  .args td {
+    padding: var(--space-1) 0;
+    border: 0;
+  }
+
+  .args td {
+    display: grid;
+    grid-template-columns: minmax(88px, 34%) 1fr;
+    gap: var(--space-2);
+  }
+
+  .args td::before {
+    content: attr(data-label);
+    color: var(--color-ink-muted);
+    font-size: var(--text-xs);
+  }
+}
+
+@media (pointer: coarse) {
+  .summary {
+    min-height: var(--tap-target);
+  }
+}

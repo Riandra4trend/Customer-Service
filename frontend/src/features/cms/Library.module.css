@@ -1,0 +1,242 @@
+/* Library (documents list). */
+
+.attention {
+  margin-bottom: var(--space-5);
+}
+
+.attentionList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.attentionItem {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-left-width: 4px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+  font-size: var(--text-sm);
+}
+
+.toneAttention {
+  border-left-color: var(--color-accent);
+}
+
+.toneAttention .attentionIcon {
+  color: var(--status-attention-text);
+}
+
+.toneDanger {
+  border-left-color: var(--color-danger);
+}
+
+.toneDanger .attentionIcon {
+  color: var(--status-danger-text);
+}
+
+.toneBrand {
+  border-left-color: var(--color-brand);
+}
+
+.toneBrand .attentionIcon {
+  color: var(--color-brand);
+}
+
+.attentionIcon {
+  display: flex;
+  flex-shrink: 0;
+}
+
+.attentionText {
+  flex: 1 1 240px;
+  min-width: 0;
+  font-weight: var(--weight-medium);
+  color: var(--color-ink);
+}
+
+.attentionLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  color: var(--color-brand);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+  cursor: pointer;
+}
+
+.attentionLink:hover {
+  color: var(--color-brand-strong);
+  background: var(--color-surface-hover);
+}
+
+@media (pointer: coarse) {
+  .attentionLink {
+    min-height: var(--tap-target);
+  }
+}
+
+.attentionClear {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+}
+
+.attentionClearIcon {
+  display: flex;
+  color: var(--color-brand);
+}
+
+/* ---- Filters ---- */
+.filters {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.filterRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+
+.searchField {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.filterSelect {
+  flex: 0 1 190px;
+  min-width: 150px;
+}
+
+.filterCount {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  margin-left: var(--space-1);
+  padding: 0 5px;
+  border-radius: var(--radius-sm);
+  background: var(--color-brand);
+  color: var(--color-on-brand);
+  font-size: var(--text-xs);
+}
+
+.filterSummary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-height: 32px;
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+}
+
+@media (max-width: 640px) {
+  .filterSelect {
+    flex: 1 1 calc(50% - var(--space-2));
+    min-width: 0;
+  }
+}
+
+.cap {
+  margin-bottom: var(--space-3);
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+}
+
+/* ---- Table ---- */
+.tableWrap {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+  overflow: hidden;
+}
+
+.titleCell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 200px;
+}
+
+.titleLink {
+  color: var(--color-ink);
+  font-weight: var(--weight-semibold);
+  font-size: var(--text-sm);
+  text-decoration: none;
+}
+
+.titleLink:hover {
+  color: var(--color-brand);
+  text-decoration: underline;
+}
+
+.titleMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--space-2);
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+}
+
+.tagChip {
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-sunken);
+  color: var(--color-ink-muted);
+}
+
+.twoLine {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.muted {
+  color: var(--color-ink-muted);
+}
+
+.twoLine .muted {
+  font-size: var(--text-xs);
+}
+
+.versionCell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.archivedRow td,
+.archivedRow th {
+  background: var(--color-surface-sunken);
+}
+
+.archivedRow .titleLink {
+  font-weight: var(--weight-medium);
+}
+
+@media (max-width: 640px) {
+  .titleCell {
+    min-width: 0;
+  }
+}

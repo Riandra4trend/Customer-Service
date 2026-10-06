@@ -1,0 +1,289 @@
+.composer {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  flex-shrink: 0;
+  padding: var(--space-3) var(--space-4) var(--space-2);
+  border-top: 1px solid var(--color-border);
+  background: var(--color-surface-raised);
+}
+
+.row {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+  max-width: 820px;
+  width: 100%;
+  margin-inline: auto;
+}
+
+.field {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  transition:
+    border-color var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-fast) var(--ease-standard);
+}
+
+.field:hover {
+  border-color: var(--color-ink-muted);
+}
+
+.field:focus-within {
+  border-color: var(--focus-ring-color);
+  box-shadow: 0 0 0 1px var(--focus-ring-color);
+}
+
+.fieldInvalid,
+.fieldInvalid:hover,
+.fieldInvalid:focus-within {
+  border-color: var(--color-danger);
+  box-shadow: 0 0 0 1px var(--color-danger);
+}
+
+.textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--tap-target);
+  padding: 10px var(--space-4);
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: transparent;
+  color: var(--color-ink);
+  font: inherit;
+  font-size: var(--text-md);
+  line-height: var(--leading-normal);
+  resize: none;
+}
+
+.textarea::placeholder {
+  color: var(--color-ink-muted);
+  opacity: 1;
+}
+
+.textarea:focus-visible {
+  outline: none;
+}
+
+.attach,
+.send {
+  flex-shrink: 0;
+  width: var(--tap-target);
+  height: var(--tap-target);
+}
+
+.send {
+  border-radius: var(--radius-lg);
+}
+
+/* The AI asked for a photo: the one amber thing in the composer (a person's action is needed). */
+.attachRequested {
+  background: var(--color-accent-subtle);
+  color: var(--color-accent-text);
+  box-shadow: inset 0 0 0 2px var(--color-accent);
+}
+
+.attachRequested:hover {
+  background: var(--color-accent-subtle);
+}
+
+.meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-3);
+  max-width: 820px;
+  width: 100%;
+  margin-inline: auto;
+  padding: 0 calc(var(--tap-target) + var(--space-2));
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+  min-height: 1em;
+}
+
+.hint {
+  min-width: 0;
+}
+
+.counter {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.counterOver {
+  color: var(--status-danger-text);
+  font-weight: var(--weight-medium);
+  white-space: normal;
+}
+
+/* Touch keyboards have no Shift+Enter hint to give. */
+@media (pointer: coarse), (max-width: 640px) {
+  .hint {
+    display: none;
+  }
+
+  .meta:not(:has(.counter)) {
+    display: none;
+  }
+}
+
+/* ---------- photos */
+.tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  max-width: 820px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 0 0 0 calc(var(--tap-target) + var(--space-2));
+  list-style: none;
+}
+
+.tile {
+  position: relative;
+  width: 76px;
+  height: 76px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+  overflow: hidden;
+}
+
+.tileError {
+  border: 2px solid var(--color-danger);
+}
+
+.tileImage {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.tileProgress {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 6px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--color-surface-raised);
+  overflow: hidden;
+}
+
+.tileProgress span {
+  display: block;
+  height: 100%;
+  background: var(--color-brand);
+  transition: width var(--duration-base) var(--ease-standard);
+}
+
+.tileErrorBadge {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-sm);
+  background: var(--color-danger);
+  color: var(--color-on-danger);
+}
+
+.tileActions {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: flex;
+}
+
+/* 32px hit area on desktop, 44px on touch; the visible circle stays small. */
+.tileButton {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  background: none;
+  color: var(--color-ink);
+}
+
+.tileButton svg {
+  box-sizing: content-box;
+  padding: 3px;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-raised);
+  box-shadow: 0 0 0 1px var(--color-border);
+}
+
+.tileButton:hover svg {
+  background: var(--color-surface-hover);
+}
+
+@media (pointer: coarse) {
+  .tile {
+    width: 88px;
+    height: 88px;
+  }
+
+  .tileButton {
+    width: var(--tap-target);
+    height: var(--tap-target);
+  }
+}
+
+.rejections {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-width: 820px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 0 0 0 calc(var(--tap-target) + var(--space-2));
+  list-style: none;
+  color: var(--status-danger-text);
+  font-size: var(--text-sm);
+}
+
+.rejections li {
+  display: flex;
+  gap: var(--space-1);
+  align-items: flex-start;
+}
+
+.rejections svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+
+.dropOverlay {
+  position: absolute;
+  inset: var(--space-1);
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  border: 2px dashed var(--color-brand);
+  border-radius: var(--radius-md);
+  background: var(--color-brand-subtle);
+  color: var(--color-ink);
+  font-weight: var(--weight-medium);
+  pointer-events: none;
+}
+
+@media (max-width: 640px) {
+  .composer {
+    padding: var(--space-2) var(--space-3);
+  }
+
+  .tiles,
+  .rejections {
+    padding-left: 0;
+  }
+}

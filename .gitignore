@@ -20,6 +20,9 @@ dist/
 backend/data/
 backend/storage/
 
+# Local docs
+docs/
+
 # Local tooling
 .kilo/
 .DS_Store

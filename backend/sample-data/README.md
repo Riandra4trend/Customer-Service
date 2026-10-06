@@ -18,6 +18,8 @@ The 6 new customers, 16 orders, payments, refunds, vouchers, cases and chat hist
 cd backend
 uv run python -m app.seed.sample_data --reset     # wipe the dev DB, load base demo data + this pack
 uv run python scripts/run_sample_scenarios.py     # play every scenario on a throw-away DB (--offline: no Gemini)
+uv run python scripts/run_sample_scenarios.py --dev-db   # or: wipe the dev DB, load both packs and play every
+                                                          # chat, CRM and CMS scenario into it (fills CRM, CMS, Ops)
 uv run pytest tests/test_sample_data.py -v        # assert every scenario outcome
 uv run python scripts/make_sample_pdfs.py         # rebuild all PDFs (checks headings survive extraction)
 ```
