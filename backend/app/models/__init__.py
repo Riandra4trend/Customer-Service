@@ -3,6 +3,7 @@
 from app.models.audit import AgentRun, AssistEvent, AuditLog, RetrievalLog, ToolCall
 from app.models.cases import Case, CaseAssignment, CaseNote, CaseStatus
 from app.models.commerce import (
+    ITEM_CATEGORIES,
     Compensation,
     Courier,
     Customer,
@@ -10,7 +11,9 @@ from app.models.commerce import (
     Merchant,
     Order,
     OrderEvent,
+    OrderEventType,
     OrderItem,
+    OrderStatus,
     Payment,
     PolicyRuleSet,
     Refund,
@@ -39,10 +42,10 @@ from app.models.knowledge import (
 from app.models.users import User
 
 __all__ = [
-    "AgentRun", "AssistEvent", "Attachment", "AuditLog", "Case", "CaseAssignment", "CaseNote", "CaseStatus",
-    "Compensation", "Conversation", "ConversationEvent", "ConversationStatus", "Courier", "Customer",
+    "ITEM_CATEGORIES", "AgentRun", "AssistEvent", "Attachment", "AuditLog", "Case", "CaseAssignment", "CaseNote",
+    "CaseStatus", "Compensation", "Conversation", "ConversationEvent", "ConversationStatus", "Courier", "Customer",
     "DeliveryEvidence", "Document", "DocumentChunk", "DocumentEmbedding", "DocumentVersion", "IngestionJob",
-    "KnowledgeCategory", "Lifecycle", "Merchant", "Message", "MessageState", "Order", "OrderEvent", "OrderItem",
-    "Payment", "PolicyRuleSet", "ProcessingStatus", "Refund", "RetrievalLog", "SystemState", "ToolCall", "User",
-    "Voucher", "VoucherAttempt",
+    "KnowledgeCategory", "Lifecycle", "Merchant", "Message", "MessageState", "Order", "OrderEvent", "OrderEventType",
+    "OrderItem", "OrderStatus", "Payment", "PolicyRuleSet", "ProcessingStatus", "Refund", "RetrievalLog",
+    "SystemState", "ToolCall", "User", "Voucher", "VoucherAttempt",
 ]

@@ -65,9 +65,9 @@ class Settings(BaseSettings):
     agent_summary_trigger_messages: int = 16
     agent_max_tool_iterations: int = 4
     agent_turn_timeout_seconds: float = 90.0
-    ai_auto_refund_limit: int = 75_000  # IDR; policy may lower this, never raise it
-    agent_refund_limit: int = 250_000
-    supervisor_refund_limit: int = 5_000_000
+    ai_auto_refund_limit: int = 150_000  # IDR; the refund policy may lower this, never raise it
+    agent_refund_limit: int = 500_000  # IDR an agent may refund without a supervisor's approval
+    supervisor_refund_limit: int = 10_000_000
 
     # --- Storage / uploads ------------------------------------------------------------------
     storage_dir: Path = BACKEND_DIR / "storage"
