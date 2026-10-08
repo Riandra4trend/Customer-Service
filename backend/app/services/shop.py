@@ -7,7 +7,9 @@ page needs in a fixed number of queries (batch getters), never one query per ord
 
 Vertical-ready (SPEC v2): every order carries ``vertical`` (MARKET until the order model has the column), food
 orders show a ``driver`` instead of a logistics ``courier``, and complaint/cancellation fields use the rule set
-of the order's vertical when the policy engine has one (``refund_food`` / ``cancellation_food``).
+of the order's vertical when the policy engine has one (``refund_food`` / ``cancellation_food``). Also here: the
+checkout views (quote with StoreCards, checkout result) and the lightweight ``order.updated`` realtime event
+(topics ``customer:<customer_id>`` for the buyer's sockets and ``orders`` for staff).
 """
 
 from __future__ import annotations
@@ -24,9 +26,13 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.pii import mask_phone
-from app.domain import commerce, policy
+from app.db.session import session_scope
+from app.domain import checkout, commerce, policy, simulator
 from app.domain.policy import RuleSet
 from app.models import Case, Compensation, Courier, Customer, Merchant, Order, OrderStatus, Refund
+from app.realtime.bus import bus
+from app.realtime.outbox import emit
+from app.services import catalog
 from app.services.conversations import iso
 
 VERTICALS = ("MARKET", "FOOD")
@@ -239,7 +245,8 @@ def _order_view(order: Order, *, merchant: Merchant | None, courier: Courier | N
     courier_out, driver_out = shipping_view(order, courier)
     state = derived.state
     data = {
-        "order_id": order.id, "status": order.status, "vertical": vertical, "placed_at": iso(order.placed_at),
+        "order_id": order.id, "status": order.status, "vertical": vertical, "simulated": bool(order.simulated),
+        "placed_at": iso(order.placed_at),
         "store": store,
         "items": [_item(i) for i in order.items],
         "line_count": len(order.items), "item_count": sum(i.quantity for i in order.items),
@@ -255,8 +262,20 @@ def _order_view(order: Order, *, merchant: Merchant | None, courier: Courier | N
         "not_received_deadline": iso(state.not_received_deadline),
         "can_cancel": derived.cancel.allowed,
         "can_confirm": order.status == OrderStatus.DELIVERED,
+        # SPEC v2: pay a virtual account in the app (simulated) / cancel an unpaid order directly
+        "can_pay": can_pay(order, now),
+        "can_cancel_direct": order.status == OrderStatus.AWAITING_PAYMENT,
+        # demo control "Lanjutkan status" (POST /orders/{id}/advance) — only while DEMO_SIMULATION is on
+        "can_advance": simulator.simulation_enabled() and simulator.can_advance(order),
+        "eta_minutes_remaining": eta_minutes(order, now) if vertical == "FOOD" else None,
     }
     return data, derived
+
+
+def can_pay(order: Order, now: datetime) -> bool:
+    """An unpaid virtual-account order whose deadline has not passed."""
+    return (order.status == OrderStatus.AWAITING_PAYMENT
+            and (order.payment_due_at is None or now <= order.payment_due_at))
 
 
 def order_list_item(order: Order, *, merchant: Merchant | None, courier: Courier | None,
@@ -307,12 +326,11 @@ def order_detail_view(order: Order, *, merchant: Merchant | None, courier: Couri
             "claim_window_hours": dict(rules.refund(vertical).rules.get("claim_window_hours") or {})},
         "cancellation": {"allowed": cancel.allowed, "decision_code": cancel.decision_code,
                          "refund_amount": cancel.refund_amount, "grace_ends_at": cancel.grace_ends_at},
-        "eta_minutes_remaining": _eta_minutes(order, now) if vertical == "FOOD" else None,
     })
     return data
 
 
-def _eta_minutes(order: Order, now: datetime) -> int | None:
+def eta_minutes(order: Order, now: datetime) -> int | None:
     if order.eta_at is None or order.status not in _LIVE_ETA_STATUSES:
         return None
     return max(0, math.ceil((order.eta_at - now).total_seconds() / 60))
@@ -398,3 +416,71 @@ async def profile(db: AsyncSession, customer: Customer) -> dict[str, Any]:
                          "active": sum(counts.get(t, 0) for t in ("unpaid", "processing", "shipped")),
                          "delivered": counts.get("delivered", 0), "complaints": counts.get("complaints", 0)},
     }
+
+
+# ------------------------------------------------------------------------------------------------
+# Checkout views (SPEC v2 §6)
+# ------------------------------------------------------------------------------------------------
+async def quote_view(db: AsyncSession, q: checkout.Quote) -> dict[str, Any]:
+    """The domain Quote with every group's ``merchant`` as a StoreCard, plus the delivery address used."""
+    data = q.to_dict()
+    cards = {c["id"]: c for c in await catalog.store_cards(db, [g.merchant for g in q.groups])}
+    for group, out in zip(q.groups, data["groups"], strict=True):
+        out["merchant"] = cards[group.merchant.id]
+    data["address"] = q.address
+    data["notes"] = q.notes
+    return data
+
+
+def checkout_view(result: checkout.CheckoutResult, client_request_id: str,
+                  merchants: dict[str, Merchant]) -> dict[str, Any]:
+    """``{orders: [{order_id, status, vertical, merchant_id, store_name, total, eta_at, payment: {method, status,
+    va_number, due_at}}], created, client_request_id, total}``."""
+    data = result.to_dict()
+    by_id = {o.id: o for o in result.orders}
+    for row in data["orders"]:
+        order = by_id[row["order_id"]]
+        merchant = merchants.get(order.merchant_id)
+        row["store_name"] = merchant.name if merchant else order.merchant_id
+        row["eta_at"] = iso(order.eta_at)
+        row["payment_due_at"] = iso(order.payment_due_at)
+    data["client_request_id"] = client_request_id
+    data["total"] = sum(o.total for o in result.orders)
+    return data
+
+
+# ------------------------------------------------------------------------------------------------
+# Realtime: "order.updated" (lightweight; the customer app polls order pages anyway)
+# ------------------------------------------------------------------------------------------------
+ORDERS_TOPIC = "orders"  # staff topic (permission order:read)
+
+
+def customer_topic(customer_id: str) -> str:
+    return f"customer:{customer_id}"
+
+
+def order_event(order: Any, source: str) -> dict[str, Any]:
+    """``order.updated`` for an Order (or a row with id, status, vertical and simulated)."""
+    return {"type": "order.updated", "order_id": order.id, "status": order.status,
+            "vertical": order_vertical(order), "simulated": bool(order.simulated), "source": source,
+            "ts": iso(commerce.now_utc())}
+
+
+def emit_order_update(db: AsyncSession, order: Order, source: str = "customer") -> None:
+    """Queue ``order.updated`` for the buyer's sockets and the staff ``orders`` topic (sent after the commit)."""
+    event = order_event(order, source)
+    emit(db, customer_topic(order.customer_id), event)
+    emit(db, ORDERS_TOPIC, event | {"customer_id": order.customer_id})
+
+
+async def notify_orders(order_ids: Sequence[str], source: str = "simulator") -> None:
+    """Publish ``order.updated`` for orders that changed outside a request (the demo simulator's on_change)."""
+    if not order_ids:
+        return
+    async with session_scope() as db:
+        rows = (await db.execute(select(Order.id, Order.customer_id, Order.status, Order.vertical, Order.simulated)
+                                 .where(Order.id.in_(list(order_ids))))).all()
+    for row in rows:
+        event = order_event(row, source)
+        await bus.publish(customer_topic(row.customer_id), event)
+        await bus.publish(ORDERS_TOPIC, event | {"customer_id": row.customer_id})

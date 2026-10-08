@@ -18,7 +18,7 @@ from app.core.ratelimit import rate_limiter
 from app.core.rbac import Perm, Role
 from app.core.security import Principal
 from app.db.session import get_db
-from app.domain import commerce
+from app.domain import commerce, policy
 from app.models import (
     AssistEvent,
     AuditLog,
@@ -27,10 +27,13 @@ from app.models import (
     CaseStatus,
     Conversation,
     ConversationStatus,
+    Courier,
+    CourierKind,
     Customer,
     Order,
     Refund,
     User,
+    Vertical,
 )
 from app.services import assist as assist_svc
 from app.services import conversations as convs
@@ -381,6 +384,13 @@ async def pending_refunds(principal: Principal = Depends(require(Perm.REFUND_APP
 # ------------------------------------------------------------------------------------------------
 # Customer profile & order context
 # ------------------------------------------------------------------------------------------------
+def _driver(courier: Courier, pii: bool) -> dict[str, Any]:
+    """A food delivery driver for staff (full name; the phone is masked without customer:pii)."""
+    return {"id": courier.id, "name": courier.name, "vehicle": courier.vehicle, "plate": courier.plate,
+            "city": courier.city, "phone": courier.phone if pii else mask_phone(courier.phone),
+            "rating": courier.rating}
+
+
 @router.get("/customers/{customer_id}")
 async def customer_profile(customer_id: str, principal: Principal = Depends(require(Perm.CUSTOMER_READ)),
                            db: AsyncSession = Depends(get_db)):
@@ -389,14 +399,24 @@ async def customer_profile(customer_id: str, principal: Principal = Depends(requ
         raise not_found("Customer")
     pii = principal.can(Perm.CUSTOMER_PII)
     stats = await commerce.customer_stats(db, customer)
+    by_vertical = {v: await commerce.customer_stats(db, customer, vertical=v) for v in Vertical.ALL}
     orders = await commerce.list_orders(db, customer.id, limit=10)
     merchants = await commerce.get_merchants(db, (o.merchant_id for o in orders))
+    couriers = await commerce.get_couriers(db, (o.courier_id for o in orders))
     order_rows = []
     for o in orders:
         m = merchants.get(o.merchant_id)
+        c = couriers.get(o.courier_id or "")
+        food = shop.order_vertical(o) == Vertical.FOOD
         order_rows.append({"order_id": o.id, "merchant": m.name if m else "", "status": o.status, "total": o.total,
                            "placed_at": convs.iso(o.placed_at), "vertical": shop.order_vertical(o),
-                           "merchant_badge": m.badge if m else None, "tracking_number": o.tracking_number})
+                           "merchant_badge": m.badge if m else None, "tracking_number": o.tracking_number,
+                           "cuisine": m.cuisine if m and food else None, "eta_at": convs.iso(o.eta_at),
+                           "simulated": bool(o.simulated), "item_count": sum(i.quantity for i in o.items),
+                           # market: logistics company + service; food: the driver (staff see the full name)
+                           "courier": {"name": c.name, "service": c.service}
+                           if c is not None and c.kind != CourierKind.DRIVER else None,
+                           "driver": _driver(c, pii) if c is not None and c.kind == CourierKind.DRIVER else None})
     refunds = await commerce.get_refunds_for_customer(db, customer.id, limit=10)
     cases = await commerce.get_previous_cases(db, customer.id, limit=10)
     conversations = (await db.execute(select(Conversation).where(Conversation.customer_id == customer.id)
@@ -408,7 +428,11 @@ async def customer_profile(customer_id: str, principal: Principal = Depends(requ
                      "account_status": customer.account_status, "tier": customer.tier, "city": customer.city,
                      "member_since": convs.iso(customer.joined_at), "language": customer.language},
         "stats": {"order_count": stats.order_count, "refunds_30d": stats.refunds_30d_count,
-                  "refund_amount_30d": stats.refunds_30d_amount, "open_cases": stats.open_cases},
+                  "refund_amount_30d": stats.refunds_30d_amount, "open_cases": stats.open_cases,
+                  "by_vertical": {v: {"order_count": st.order_count, "delivered_count": st.delivered_count,
+                                      "refunds_30d": st.refunds_30d_count, "refund_amount_30d": st.refunds_30d_amount,
+                                      "claims_90d": st.disputes_90d}
+                                  for v, st in by_vertical.items()}},
         "recent_orders": order_rows,
         "refunds": [{"refund_id": r.id, "order_id": r.order_id, "amount": r.amount, "status": r.status,
                      "reason_code": r.reason_code, "created_at": convs.iso(r.created_at)} for r in refunds],
@@ -436,12 +460,25 @@ async def order_detail(order_id: str, principal: Principal = Depends(require(Per
     refunds = await commerce.get_refunds_for_order(db, order.id)
     claimed = commerce.claimed_quantities_from(order, refunds)
     pii = principal.can(Perm.CUSTOMER_PII)
+    vertical = shop.order_vertical(order)
+    refund_rules = await policy.load_rules_for(db, "refund", vertical)
+    cancel_rules = await policy.load_rules_for(db, "cancellation", vertical)
+    now = commerce.now_utc()
     return {
         "order_id": order.id, "customer_id": order.customer_id, "status": order.status,
-        "vertical": shop.order_vertical(order),
+        "vertical": vertical, "simulated": bool(order.simulated), "client_request_id": order.client_request_id,
+        # restaurants add cuisine, preparation time, the (static demo) distance and opening hours
         "merchant": {"id": merchant.id, "name": merchant.name, "city": merchant.city, "badge": merchant.badge,
                      "phone": merchant.phone, "vertical": shop.merchant_vertical(merchant),
-                     "cuisine": getattr(merchant, "cuisine", None)} if merchant else None,
+                     "cuisine": merchant.cuisine, "prep_minutes": merchant.prep_minutes,
+                     "distance_km": merchant.distance_km, "open_hours": merchant.open_hours} if merchant else None,
+        # food: the assigned driver (null until assigned); the phone is masked without customer:pii
+        "driver": _driver(courier, pii) if courier is not None and courier.kind == CourierKind.DRIVER else None,
+        "eta_minutes_remaining": shop.eta_minutes(order, now) if vertical == Vertical.FOOD else None,
+        # rule sets that apply to this order (food orders: refund_food / cancellation_food)
+        "policy": {"refund": refund_rules.label, "cancellation": cancel_rules.label,
+                   "claim_window_hours": dict(refund_rules.rules.get("claim_window_hours") or {}),
+                   "cancellation_decision": policy.evaluate_cancellation(order, cancel_rules, now).decision_code},
         # A logistics company (code + service level; the tracking number is on the order) or, for food orders,
         # a driver (vehicle + plate). The phone is the courier's hotline / the driver's number, masked without PII.
         "courier": {"id": courier.id, "name": courier.name, "code": courier.code, "service": courier.service,

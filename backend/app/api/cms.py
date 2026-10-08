@@ -19,6 +19,7 @@ from app.core.rbac import Perm
 from app.core.security import Principal
 from app.core.storage import resolve
 from app.db.session import get_db
+from app.domain.policy import DEFAULT_RULES, key_vertical, policy_label
 from app.models import (
     Document,
     DocumentChunk,
@@ -390,6 +391,8 @@ async def search(body: SearchIn, principal: Principal = Depends(require(Perm.KNO
 # ------------------------------------------------------------------------------------------------
 def rules_json(r: PolicyRuleSet) -> dict[str, Any]:
     return {"id": r.id, "policy_key": r.policy_key, "version_label": r.version_label, "status": r.status,
+            # vertical of the rule set (refund_food / cancellation_food = FOOD) and its audit label
+            "vertical": key_vertical(r.policy_key), "label": policy_label(r.policy_key, r.version_label),
             "rules": r.rules, "linked_document_slug": r.linked_document_slug, "created_by": r.created_by,
             "approved_by": r.approved_by, "effective_from": iso(r.effective_from), "created_at": iso(r.created_at)}
 
@@ -402,7 +405,8 @@ async def policies(principal: Principal = Depends(require(Perm.KNOWLEDGE_READ)),
 
 
 class RulesIn(BaseModel):
-    policy_key: str = Field(pattern="^(refund|cancellation|payment)$")
+    # market + shared keys, and the food rule sets (SPEC v2 §4)
+    policy_key: str = Field(pattern="^(refund|cancellation|payment|refund_food|cancellation_food)$")
     version_label: str = Field(min_length=1, max_length=20)
     rules: dict[str, Any]
     linked_document_slug: str | None = Field(default=None, max_length=120)
@@ -411,8 +415,6 @@ class RulesIn(BaseModel):
 @router.post("/policies")
 async def create_policy(body: RulesIn, principal: Principal = Depends(require(Perm.POLICY_RULES_MANAGE)),
                         db: AsyncSession = Depends(get_db)):
-    from app.domain.policy import DEFAULT_RULES
-
     unknown = set(body.rules) - set(DEFAULT_RULES[body.policy_key])
     if unknown:
         raise bad_request(f"Unknown rule keys: {sorted(unknown)}")
@@ -447,7 +449,8 @@ async def activate_policy(rules_id: str, principal: Principal = Depends(require(
     row.approved_by = principal.user_id
     row.effective_from = datetime.now(UTC)
     await audit(db, actor_of(principal), "policy_rules.activated", entity_type="policy_rule_set", entity_id=row.id,
-                policy_version=f"{row.policy_key}-policy v{row.version_label}")
+                policy_version=policy_label(row.policy_key, row.version_label),
+                details={"policy_key": row.policy_key, "version": row.version_label})
     return rules_json(row)
 
 
