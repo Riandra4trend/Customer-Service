@@ -16,7 +16,15 @@ from app.models import Case, CaseNote, CaseStatus, Conversation, ConversationSta
 from app.realtime.outbox import emit
 from app.services import conversations as convs
 from app.services.audit import audit
-from app.services.cases import CaseSummary, assign, escalate, open_case_for_conversation
+from app.services.cases import (
+    HUMAN_ONLY_QUEUES,
+    PRIORITY_ORDER,
+    QUEUES,
+    CaseSummary,
+    assign,
+    escalate,
+    open_case_for_conversation,
+)
 
 AGENT_TOOLS = {"cancel_order", "create_refund_request", "approve_refund", "create_compensation",
                "reverse_duplicate_payment", "check_refund_eligibility", "check_cancellation", "get_delivery_tracking",
@@ -46,6 +54,19 @@ async def _system_message(db: AsyncSession, conv: Conversation, id_text: str, en
                             author_name="System")
 
 
+def _takeover_summary(conv: Conversation) -> CaseSummary:
+    """Case summary for a proactive takeover, in the conversation's language like the AI's own summaries."""
+    if conv.language == "id":
+        return CaseSummary(issue="Agen mengambil alih percakapan", order=conv.current_order_id,
+                           customer_claim="(lihat percakapan)", escalation_reason="agent_takeover",
+                           recommended_next_step="Baca percakapan dan lanjutkan membantu pelanggan.",
+                           language=conv.language)
+    return CaseSummary(issue="Agent took over the conversation", order=conv.current_order_id,
+                       customer_claim="(see conversation)", escalation_reason="agent_takeover",
+                       recommended_next_step="Read the conversation and continue helping the customer.",
+                       language=conv.language)
+
+
 def _assert_owner(conv: Conversation, actor: Actor) -> None:
     if conv.assigned_agent_id and conv.assigned_agent_id != actor.id and not actor.can(Perm.CRM_ASSIGN):
         raise conflict("This conversation is handled by another agent", "assigned_elsewhere")
@@ -64,11 +85,7 @@ async def takeover(db: AsyncSession, actor: Actor, conversation_id: str) -> tupl
     case = await open_case_for_conversation(db, conv.id)
     if case is None:  # proactive takeover of an AI conversation
         case = await escalate(db, conv, actor=actor, reason="agent_takeover", queue="general", priority="medium",
-                              summary=CaseSummary(issue="Agent took over the conversation", order=conv.current_order_id,
-                                                  customer_claim="(see conversation)",
-                                                  verified_facts=[], escalation_reason="agent_takeover",
-                                                  recommended_next_step="Continue helping the customer."),
-                              intent=conv.primary_intent)
+                              summary=_takeover_summary(conv), intent=conv.primary_intent)
     await assign(db, case, actor.id or "", by=actor)
     conv.assigned_agent_id = actor.id
     await convs.set_status(db, conv, ConversationStatus.HUMAN_ACTIVE, agent_name=_first(actor.name))
@@ -129,6 +146,9 @@ async def agent_message(db: AsyncSession, actor: Actor, conversation_id: str, co
     case = await open_case_for_conversation(db, conv.id)
     if case is not None and case.first_response_at is None:
         case.first_response_at = datetime.now(UTC)
+        # the workspace refetches the case on case.updated (first response / SLA fields changed)
+        emit(db, "crm", {"type": "case.updated", "case_id": case.id, "conversation_id": conv.id,
+                         "status": case.status, "first_response_at": convs.iso(case.first_response_at)})
     emit(db, "crm", {"type": "conversation.message", "conversation_id": conv.id, "status": conv.status,
                      "role": "agent", "preview": content[:140], "handler": conv.handler})
     await audit(db, actor, "crm.message_sent", entity_type="message", entity_id=msg.id, conversation_id=conv.id,
@@ -189,16 +209,18 @@ async def escalate_case(db: AsyncSession, actor: Actor, case_id: str, *, priorit
     case = await db.get(Case, case_id)
     if case is None:
         raise not_found("Case")
-    if priority and priority not in ("urgent", "high", "medium", "low"):
+    if priority and priority not in PRIORITY_ORDER:
         raise bad_request("invalid priority")
+    if queue and queue not in QUEUES:  # the CRM queue filter only knows these
+        raise bad_request(f"queue must be one of {list(QUEUES)}")
     before = {"priority": case.priority, "queue": case.queue}
     if priority:
         case.priority = priority
     if queue:
-        case.queue = queue[:30]
-        if queue in ("fraud_review", "legal_safety", "account_security", "payment"):
+        case.queue = queue
+        if queue in HUMAN_ONLY_QUEUES:
             case.allow_return_to_ai = False
-    db.add(CaseNote(case_id=case.id, author_id=actor.id or "", author_name=actor.name or "", body=f"[Escalated] {note}"))
+    db.add(CaseNote(case_id=case.id, author_id=actor.id or "", author_name=actor.name or "", body=f"[Eskalasi] {note}"))
     if case.assigned_agent_id == actor.id and not actor.can(Perm.CRM_ASSIGN):
         case.assigned_agent_id = None  # hand back to the queue for a supervisor
         case.status = CaseStatus.OPEN

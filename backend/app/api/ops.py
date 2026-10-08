@@ -82,6 +82,11 @@ async def dashboard(hours: int = Query(24, ge=1, le=24 * 30), principal: Princip
         RetrievalLog.created_at >= since, RetrievalLog.success.is_(True), RetrievalLog.result_count == 0))).scalar_one()
     assist = dict((await db.execute(select(AssistEvent.action, func.count()).where(AssistEvent.created_at >= since)
                                     .group_by(AssistEvent.action))).all())
+    csat_rows = dict((await db.execute(select(Conversation.csat_score, func.count()).where(
+        Conversation.csat_at >= since, Conversation.csat_score.is_not(None))
+        .group_by(Conversation.csat_score))).tuples().all())
+    csat_count = sum(csat_rows.values())
+    csat_avg = round(sum(score * n for score, n in csat_rows.items()) / csat_count, 2) if csat_count else None
 
     lat = [r.latency_ms for r in runs]
     ftok = [r.first_token_ms for r in runs if r.first_token_ms is not None]
@@ -119,7 +124,10 @@ async def dashboard(hours: int = Query(24, ge=1, le=24 * 30), principal: Princip
         "window_hours": hours,
         "conversations": {"total": total_convs, "ai_resolved": ai_resolved, "human_escalated": escalated_convs,
                           "automation_rate": round(ai_resolved / len(ai_convs), 3) if ai_convs else None,
-                          "escalation_rate": round(len(esc_conv_ids & ai_convs) / len(ai_convs), 3) if ai_convs else None},
+                          "escalation_rate": round(len(esc_conv_ids & ai_convs) / len(ai_convs), 3) if ai_convs else None,
+                          # customer satisfaction (1..5) given in the window
+                          "csat_avg": csat_avg, "csat_count": csat_count,
+                          "csat_distribution": {str(s): int(csat_rows.get(s, 0)) for s in range(1, 6)}},
         "cases": {"open": open_cases, "sla_breached": breached, "resolved": len(resolved_cases),
                   "avg_resolution_min": int(sum(resolution_minutes) / len(resolution_minutes)) if resolution_minutes else None,
                   "median_first_response_min": int(median(first_response)) if first_response else None},

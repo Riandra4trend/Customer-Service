@@ -73,7 +73,7 @@ async def _authenticate(ws: WebSocket) -> Principal | None:
         if frame.get("type") != "auth" or not isinstance(frame.get("token"), str):
             raise AuthError("first frame must be auth")
         return decode_access_token(frame["token"])
-    except (TimeoutError, asyncio.TimeoutError, json.JSONDecodeError, AuthError, WebSocketDisconnect, KeyError):
+    except (TimeoutError, json.JSONDecodeError, AuthError, WebSocketDisconnect, KeyError):
         with contextlib.suppress(Exception):
             await ws.send_text(json.dumps({"type": "auth.error", "message": "Authentication failed"}))
             await ws.close(code=4401)
@@ -135,7 +135,7 @@ async def _customer_writer(conn: Conn, sub: Subscription, state: CustomerState) 
                 await _replay(conn, state)
                 continue
             if seq is None:  # ephemeral: deltas, typing, tool.started
-                await conn.send(event)
+                await conn.send(convs.public_event(event))
                 continue
             if seq <= state.last_seq:
                 continue
@@ -143,7 +143,7 @@ async def _customer_writer(conn: Conn, sub: Subscription, state: CustomerState) 
                 await _replay(conn, state)
                 continue
             state.last_seq = seq
-            await conn.send(event)
+            await conn.send(convs.public_event(event))
 
 
 async def _customer_join(conn: Conn, sub: Subscription, state: CustomerState, principal: Principal,

@@ -8,7 +8,6 @@ from typing import Any
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import select
 
 from app.api.deps import require_customer
 from app.config import get_settings
@@ -18,10 +17,12 @@ from app.core.security import Principal
 from app.core.storage import resolve, safe_filename, save_bytes
 from app.db.session import session_scope
 from app.domain import commerce
-from app.models import Attachment, Conversation, Message
+from app.models import Attachment, Message
 from app.rag.extract import UnsupportedFile, sniff_type
+from app.services import chat as chat_svc
 from app.services import conversations as convs
 from app.services.chat import conversation_snapshot, ensure_conversation, submit_customer_message
+from app.services.shop import order_vertical
 
 router = APIRouter(prefix="/api/chat", tags=["customer-chat"])
 
@@ -61,7 +62,8 @@ async def post_message(body: MessageIn, principal: Principal = Depends(require_c
     if body.wait and res.processing:
         from app.agent.runtime import processor
 
-        await asyncio.wait_for(processor.wait(res.conversation_id), timeout=get_settings().agent_turn_timeout_seconds + 5)
+        await asyncio.wait_for(processor.wait(res.conversation_id),
+                               timeout=get_settings().agent_turn_timeout_seconds + 5)
         snap = await conversation_snapshot(res.conversation_id, principal.customer_id or "", limit=20)
         replies = [m for m in snap["messages"] if m["seq"] > res.message["seq"] and m["role"] in ("ai", "system")]
         out["replies"] = replies
@@ -80,11 +82,9 @@ async def history(conversation_id: str, after_seq: int = Query(0, ge=0),
 
 
 @router.get("/conversations")
-async def my_conversations(principal: Principal = Depends(require_customer)):
-    async with session_scope() as db:
-        rows = (await db.execute(select(Conversation).where(Conversation.customer_id == principal.customer_id)
-                                 .order_by(Conversation.last_activity_at.desc()).limit(20))).scalars().all()
-        return {"conversations": [convs.serialize_conversation(c) for c in rows]}
+async def my_conversations(limit: int = Query(20, ge=1, le=50), principal: Principal = Depends(require_customer)):
+    """History, newest activity first. Conversations without a customer message are not listed."""
+    return {"conversations": await chat_svc.list_conversations(principal.customer_id or "", limit=limit)}
 
 
 class HandoffIn(BaseModel):
@@ -99,6 +99,28 @@ async def request_handoff(body: HandoffIn, principal: Principal = Depends(requir
                                         content="Saya ingin berbicara dengan customer service",
                                         action={"type": "handoff"})
     return {"message": res.message, "duplicate": res.duplicate}
+
+
+class ConversationRef(BaseModel):
+    conversation_id: str = Field(max_length=40)
+
+
+@router.post("/return-to-ai")
+async def return_to_ai(body: ConversationRef, principal: Principal = Depends(require_customer)):
+    """Cancel a pending handoff (WAITING_FOR_AGENT only; 409 not_waiting / workflow_forbids otherwise)."""
+    return await chat_svc.return_to_ai(principal, body.conversation_id)
+
+
+class CsatIn(BaseModel):
+    conversation_id: str = Field(max_length=40)
+    score: int = Field(ge=1, le=5)
+    comment: str | None = Field(default=None, max_length=chat_svc.MAX_CSAT_COMMENT)
+
+
+@router.post("/csat")
+async def csat(body: CsatIn, principal: Principal = Depends(require_customer)):
+    """Rate a RESOLVED/CLOSED conversation 1..5 (409 not_resolved otherwise); rating again overwrites."""
+    return await chat_svc.rate_conversation(principal, body.conversation_id, body.score, body.comment)
 
 
 class FeedbackIn(BaseModel):
@@ -119,13 +141,17 @@ async def feedback(body: FeedbackIn, principal: Principal = Depends(require_cust
 
 @router.get("/orders")
 async def my_orders(principal: Principal = Depends(require_customer)):
+    """The 8 most recent orders for the chat's order picker (the full list lives in /api/shop/orders)."""
     async with session_scope() as db:
         orders = await commerce.list_orders(db, principal.customer_id or "", limit=8)
+        merchants = await commerce.get_merchants(db, (o.merchant_id for o in orders))
         out = []
         for o in orders:
-            m = await commerce.get_merchant(db, o.merchant_id)
+            m = merchants.get(o.merchant_id)
             out.append({"order_id": o.id, "merchant": m.name if m else "", "status": o.status, "total": o.total,
-                        "placed_at": convs.iso(o.placed_at), "items": [i.name for i in o.items]})
+                        "placed_at": convs.iso(o.placed_at), "items": [i.name for i in o.items],
+                        "vertical": order_vertical(o), "merchant_badge": m.badge if m else None,
+                        "item_count": sum(i.quantity for i in o.items)})
         return {"orders": out}
 
 

@@ -9,9 +9,10 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import and_, or_, select, update
+from sqlalchemy import and_, exists, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.elements import ColumnElement
 
 from app.core.errors import not_found
 from app.core.pii import redact_payment_cards
@@ -26,10 +27,28 @@ from app.models import (
 from app.realtime.outbox import emit
 
 MAX_MESSAGE_CHARS = 4000
+# A conversation handed to a human is resumed on login only while it is fresh; after that the customer starts
+# a new AI conversation (the old one stays in History and in the CRM).
+HUMAN_REUSE_WINDOW = timedelta(minutes=30)
+# Internal routing details that persisted events carry for staff but customers never receive.
+_STAFF_ONLY_EVENT_FIELDS = {"handoff": ("queue",), "conversation.status": ("queue",)}
 
 
 def iso(dt: datetime | None) -> str | None:
     return dt.isoformat() if dt else None
+
+
+def public_event(event: dict[str, Any]) -> dict[str, Any]:
+    """The customer's copy of a conversation event (drops staff-only routing fields such as the case queue)."""
+    hidden = _STAFF_ONLY_EVENT_FIELDS.get(str(event.get("type")))
+    if not hidden or not any(k in event for k in hidden):
+        return event
+    return {k: v for k, v in event.items() if k not in hidden}
+
+
+def has_customer_message() -> ColumnElement[bool]:
+    """SQL condition: the conversation has at least one customer message (empty ones are hidden/reused)."""
+    return exists().where(Message.conversation_id == Conversation.id, Message.role == "customer")
 
 
 def serialize_message(m: Message) -> dict[str, Any]:
@@ -66,6 +85,7 @@ def serialize_conversation(c: Conversation, *, staff: bool = False) -> dict[str,
         "created_at": iso(c.created_at),
         "last_activity_at": iso(c.last_activity_at),
         "pending_action": _public_pending(c.pending_action),
+        "csat": serialize_csat(c),
     }
     if staff:
         data.update(
@@ -73,6 +93,14 @@ def serialize_conversation(c: Conversation, *, staff: bool = False) -> dict[str,
             assigned_agent_id=c.assigned_agent_id, summary=c.summary, resolved_at=iso(c.resolved_at),
         )
     return data
+
+
+def serialize_csat(c: Conversation) -> dict[str, Any] | None:
+    """The customer's satisfaction rating of a resolved conversation, or None when not rated."""
+    score = getattr(c, "csat_score", None)
+    if score is None:
+        return None
+    return {"score": score, "comment": c.csat_comment, "at": iso(c.csat_at)}
 
 
 def _public_pending(p: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -118,14 +146,38 @@ async def publish_ephemeral(conversation_id: str, type_: str, payload: dict[str,
 
 async def get_or_create_conversation(db: AsyncSession, customer: Customer, channel: str = "web",
                                      force_new: bool = False) -> tuple[Conversation, bool]:
+    """The conversation a customer lands in. Returns (conversation, created).
+
+    * Resume: the latest AI_ACTIVE conversation, or a WAITING_FOR_AGENT / HUMAN_ACTIVE one only while it had
+      activity in the last 30 minutes, so an old human-handled thread (e.g. a seeded CRM case nobody is
+      working) never swallows the customer's next message.
+    * New (``force_new``): an existing empty AI conversation (no customer message yet) is reused instead of
+      piling up empty threads; otherwise a fresh AI conversation is created.
+    """
+    now = datetime.now(UTC)
     if not force_new:
+        human = (ConversationStatus.WAITING_FOR_AGENT, ConversationStatus.HUMAN_ACTIVE)
         existing = (await db.execute(
-            select(Conversation).where(Conversation.customer_id == customer.id,
-                                       Conversation.status.in_(ConversationStatus.OPEN))
+            select(Conversation).where(
+                Conversation.customer_id == customer.id,
+                or_(Conversation.status == ConversationStatus.AI_ACTIVE,
+                    and_(Conversation.status.in_(human), Conversation.last_activity_at >= now - HUMAN_REUSE_WINDOW)))
             .order_by(Conversation.last_activity_at.desc()).limit(1)
         )).scalar_one_or_none()
         if existing is not None:
             return existing, False
+    else:
+        empty = (await db.execute(
+            select(Conversation).where(Conversation.customer_id == customer.id,
+                                       Conversation.status == ConversationStatus.AI_ACTIVE, ~has_customer_message())
+            .order_by(Conversation.last_activity_at.desc()).limit(1)
+        )).scalar_one_or_none()
+        if empty is not None:  # a "new conversation" that was never used: start it over
+            empty.channel, empty.language = channel, customer.language or "id"
+            empty.pending_action, empty.current_order_id = None, None
+            empty.last_activity_at = now
+            await db.flush()
+            return empty, False
     conv = Conversation(customer_id=customer.id, channel=channel, language=customer.language or "id")
     db.add(conv)
     await db.flush()
@@ -223,8 +275,22 @@ async def events_after(db: AsyncSession, conversation_id: str, after_seq: int, *
     if not staff:
         stmt = stmt.where(ConversationEvent.audience == "all")
     rows = (await db.execute(stmt.order_by(ConversationEvent.seq).limit(limit))).scalars().all()
-    return [{"type": e.type, "conversation_id": e.conversation_id, "seq": e.seq, "audience": e.audience,
-             "ts": iso(e.created_at), **e.payload} for e in rows]
+    events = [{"type": e.type, "conversation_id": e.conversation_id, "seq": e.seq, "audience": e.audience,
+               "ts": iso(e.created_at), **e.payload} for e in rows]
+    return events if staff else [public_event(e) for e in events]
+
+
+async def last_messages(db: AsyncSession, conversation_ids: list[str],
+                        roles: tuple[str, ...] = ("customer", "ai", "agent")) -> dict[str, dict[str, Any]]:
+    """Newest message per conversation among ``roles`` (one query): {conversation_id: {role, content, at}}."""
+    if not conversation_ids:
+        return {}
+    newest = (select(Message.conversation_id, func.max(Message.seq).label("mx"))
+              .where(Message.conversation_id.in_(conversation_ids), Message.role.in_(roles))
+              .group_by(Message.conversation_id).subquery())
+    rows = (await db.execute(select(Message.conversation_id, Message.role, Message.content, Message.created_at).join(
+        newest, (Message.conversation_id == newest.c.conversation_id) & (Message.seq == newest.c.mx)))).all()
+    return {cid: {"role": role, "content": (content or "")[:140], "at": iso(at)} for cid, role, content, at in rows}
 
 
 async def list_messages(db: AsyncSession, conversation_id: str, *, limit: int = 200,
