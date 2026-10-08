@@ -1,0 +1,575 @@
+/* CRM agent tools: the tool list in the side panel, the tool dialogs, their fields and results. Tokens only. */
+
+/* ---- Tool list (side panel) ---- */
+.toolList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.toolButton {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: var(--tap-target);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+  color: var(--color-ink);
+  text-align: start;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard);
+}
+
+/* Trailing chevron */
+.toolButton > svg:last-child {
+  flex-shrink: 0;
+  color: var(--color-ink-muted);
+  transition: color var(--duration-fast) var(--ease-standard);
+}
+
+.toolButton:hover:not(:disabled) {
+  border-color: var(--color-border-strong);
+  background: var(--color-surface-hover);
+}
+
+.toolButton:hover:not(:disabled) > svg:last-child {
+  color: var(--color-ink);
+}
+
+.toolButton:active:not(:disabled) {
+  background: var(--color-brand-subtle);
+}
+
+.toolButton:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-offset);
+}
+
+.toolButton:disabled {
+  opacity: 0.55;
+}
+
+.toolIcon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  background: var(--color-brand-subtle);
+  color: var(--color-brand);
+}
+
+.toolText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.toolName {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  overflow-wrap: anywhere;
+}
+
+.toolDesc {
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-normal);
+  overflow-wrap: anywhere;
+}
+
+/* ---- Dialog content (the Dialog body already pads and scrolls) ---- */
+.dialogBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.subtle {
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+}
+
+/* Confirmation step: what is about to happen */
+.summary {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+}
+
+.summary > div {
+  display: grid;
+  grid-template-columns: minmax(7rem, 35%) minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.summary > div:last-child {
+  border-bottom: 0;
+}
+
+.summary dt {
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+}
+
+.summary dd {
+  margin: 0;
+  min-width: 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
+}
+
+/* Idempotency key line */
+.key {
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+/* Separate the result from the form above it. */
+.result:not(:first-child) {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+}
+
+@media (max-width: 640px) {
+  .summary > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+}
+
+/* ---- Fields ---- */
+.fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.legend {
+  padding: 0;
+  margin-bottom: var(--space-1);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--color-ink);
+}
+
+.fieldset > .subtle {
+  font-size: var(--text-xs);
+}
+
+.items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-raised);
+}
+
+.items:empty {
+  display: none;
+}
+
+.items:has(~ .error) {
+  border-color: var(--color-danger);
+}
+
+.error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  color: var(--status-danger-text);
+}
+
+/* ---- Outcome banner ---- */
+.outcome {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  color: var(--color-ink);
+}
+
+.outcomeIcon {
+  display: inline-flex;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.outcomeText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 12rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.outcomeText strong {
+  font-weight: var(--weight-semibold);
+}
+
+/* Retry button */
+.outcome > :last-child:not(.outcomeText) {
+  align-self: center;
+  flex-shrink: 0;
+}
+
+.outcomeSuccess {
+  background: var(--status-success-bg);
+}
+
+.outcomeSuccess .outcomeIcon,
+.outcomeSuccess .outcomeText strong {
+  color: var(--status-success-text);
+}
+
+.outcomeNeutral {
+  background: var(--status-neutral-bg);
+}
+
+.outcomeNeutral .outcomeIcon,
+.outcomeNeutral .outcomeText strong {
+  color: var(--status-neutral-text);
+}
+
+.outcomeAttention {
+  background: var(--status-attention-bg);
+}
+
+.outcomeAttention .outcomeIcon,
+.outcomeAttention .outcomeText strong {
+  color: var(--status-attention-text);
+}
+
+.outcomeDanger {
+  background: var(--status-danger-bg);
+}
+
+.outcomeDanger .outcomeIcon,
+.outcomeDanger .outcomeText strong {
+  color: var(--status-danger-text);
+}
+
+/* ---- Result views ---- */
+.resultBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.resultHeadline {
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+}
+
+.inlineRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.stack .subtle {
+  font-size: var(--text-xs);
+}
+
+.flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.flags:empty {
+  display: none;
+}
+
+.flags > li {
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--status-neutral-bg);
+  color: var(--status-neutral-text);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+}
+
+.miniTitle {
+  margin-bottom: var(--space-1);
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.02em;
+}
+
+.itemList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+}
+
+.itemList > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.itemList > li:last-child {
+  border-bottom: 0;
+}
+
+.itemList > li > :first-child {
+  flex: 1 1 10rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.itemList > li > :last-child:not(:first-child) {
+  flex-shrink: 0;
+}
+
+/* ---- Table ---- */
+.tableScroll {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+}
+
+.tableScroll:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-offset);
+}
+
+.table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--text-sm);
+}
+
+/* Cells hold short values (IDs, labels, amounts): the table scrolls instead of wrapping them. */
+.table th,
+.table td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  text-align: start;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+.table thead th {
+  background: var(--color-surface-sunken);
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+}
+
+.table tbody th {
+  font-weight: var(--weight-regular);
+}
+
+.table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.table .num {
+  text-align: end;
+}
+
+.table thead .num {
+  font-family: inherit;
+}
+
+/* ---- Motion ---- */
+@media (prefers-reduced-motion: reduce) {
+  .toolButton,
+  .toolButton > svg:last-child {
+    transition: none;
+  }
+}
+
+/* ---- Claimed lines with quantity steppers ---- */
+.claimLines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.claimLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+}
+
+.claimLineOn {
+  border-color: var(--color-brand);
+  background: var(--color-brand-subtle);
+}
+
+.claimLineLocked {
+  background: var(--color-surface-sunken);
+}
+
+.claimText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 12rem;
+  min-width: 0;
+  font-size: var(--text-sm);
+}
+
+.claimName {
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.claimLocked {
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+}
+
+.claimTotal {
+  display: block;
+  margin-top: var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-shrink: 0;
+}
+
+.stepperButton {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-raised);
+  color: var(--color-ink);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  line-height: 1;
+}
+
+.stepperButton:hover:not(:disabled) {
+  background: var(--color-surface-hover);
+}
+
+.stepperButton:disabled {
+  opacity: 0.45;
+}
+
+.stepperInput {
+  width: 3.25rem;
+  height: 32px;
+  padding: 0 var(--space-1);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-raised);
+  color: var(--color-ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
+.stepperMax {
+  color: var(--color-ink-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+@media (pointer: coarse) {
+  .stepperButton,
+  .stepperInput {
+    height: var(--tap-target);
+  }
+
+  .stepperButton {
+    width: var(--tap-target);
+  }
+}
+
+.summaryLines {
+  margin: 0;
+  padding-left: var(--space-4);
+}

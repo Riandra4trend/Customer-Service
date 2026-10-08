@@ -92,6 +92,10 @@ class LLMProvider(ABC):
     def available(self) -> bool:
         return True
 
+    def health_status(self) -> str:
+        """'ok' | 'unverified' | 'error: <reason>' | 'local' — shown by /ready."""
+        return "unverified" if self.available else "local"
+
     @abstractmethod
     async def generate(
         self,
@@ -140,11 +144,11 @@ def parse_json_object(text: str) -> dict[str, Any]:
     """Parse a JSON object from model output, tolerating code fences."""
     text = (text or "").strip()
     if text.startswith("```"):
-        text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text, flags=re.S)
+        text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text, flags=re.DOTALL)
     try:
         value = json.loads(text)
     except json.JSONDecodeError:
-        m = re.search(r"\{.*\}", text, flags=re.S)
+        m = re.search(r"\{.*\}", text, flags=re.DOTALL)
         if not m:
             raise LLMError("model returned non-JSON output", kind="bad_output") from None
         try:

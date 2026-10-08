@@ -2,10 +2,11 @@
  * Customer chat REST layer (contract/chat.md 1.2): typed fetchers, a query-key factory and the light query hooks
  * the panels use. The live conversation itself is held by `useChatConversation` (reducer + socket).
  */
-import { useMutation, useQueries, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { apiFetch, uploadWithProgress, type UploadProgress } from '../../lib/api';
 import type { AttachmentRef, ChatMessage, ConversationSnapshot, FeedbackRating } from '../../lib/api/types';
 import type {
+  ConversationActionResponse,
   ConversationsResponse,
   FeedbackRequest,
   HistoryResponse,
@@ -44,6 +45,19 @@ export function fetchHistory(conversationId: string, afterSeq: number, signal?: 
   });
 }
 
+/** Customer cancels a pending handoff (409 not_waiting / workflow_forbids when it can't). */
+export function returnToAi(conversationId: string): Promise<ConversationActionResponse> {
+  return apiFetch<ConversationActionResponse>('/api/chat/return-to-ai', { method: 'POST', json: { conversation_id: conversationId } });
+}
+
+/** Rates a resolved conversation 1..5 (rating again overwrites; 409 not_resolved otherwise). */
+export function postCsat(conversationId: string, score: number, comment?: string): Promise<ConversationActionResponse> {
+  return apiFetch<ConversationActionResponse>('/api/chat/csat', {
+    method: 'POST',
+    json: { conversation_id: conversationId, score, ...(comment?.trim() ? { comment: comment.trim().slice(0, 1000) } : {}) },
+  });
+}
+
 export function postFeedback(body: FeedbackRequest): Promise<{ ok: true }> {
   return apiFetch<{ ok: true }>('/api/chat/feedback', { method: 'POST', json: body });
 }
@@ -70,7 +84,10 @@ export function useOrders(enabled = true) {
   });
 }
 
-/** The customer's 20 most recently active conversations (every status). */
+/**
+ * The customer's 20 most recently active conversations that have a customer message, each with its newest case and
+ * a preview of the last message. Same cache key as the Bantuan nav badge (features/help/navBadge).
+ */
 export function useConversations(enabled = true) {
   return useQuery({
     queryKey: chatKeys.conversations(),
@@ -78,22 +95,6 @@ export function useConversations(enabled = true) {
     enabled,
     staleTime: 10_000,
     refetchOnWindowFocus: false,
-  });
-}
-
-/**
- * Snapshots of the listed conversations, for their first line (the list endpoint has no preview, 4.15 #15).
- * Cached per conversation, so opening one of them afterwards is instant.
- */
-export function useConversationPreviews(ids: readonly string[], enabled = true) {
-  return useQueries({
-    queries: ids.map((id) => ({
-      queryKey: chatKeys.snapshot(id),
-      queryFn: ({ signal }: { signal: AbortSignal }) => fetchSnapshot(id, signal),
-      enabled,
-      staleTime: 60_000,
-      refetchOnWindowFocus: false,
-    })),
   });
 }
 

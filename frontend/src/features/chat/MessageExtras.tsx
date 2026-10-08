@@ -1,4 +1,5 @@
 import { useId, useState } from 'react';
+import type { ActivationOrigin } from '../../components/conversation';
 import type { ChatAction, FeedbackRating, SuggestedAction } from '../../lib/api/types';
 import { parseApiDate, useNow } from '../../lib/format';
 import { useLang, useT, type Lang } from '../../lib/i18n';
@@ -29,7 +30,7 @@ export interface ItemPickerProps {
   actions: readonly SuggestedAction[];
   disabled: boolean;
   contentLang: Lang;
-  onSend: (merged: SuggestedAction) => void;
+  onSend: (merged: SuggestedAction, origin: ActivationOrigin) => void;
 }
 
 /** "Which item?" as a multi-select: toggle one or more items, then send them as one answer. */
@@ -76,11 +77,11 @@ export function ItemPicker({ actions, disabled, contentLang, onSend }: ItemPicke
           size="sm"
           icon="send"
           disabled={off || picked.length === 0}
-          onClick={() => {
+          onClick={(event) => {
             const merged = mergeItemActions(actions, picked);
             if (!merged) return;
             setSent(true);
-            onSend(merged);
+            onSend(merged, { viaKeyboard: event.detail === 0 });
           }}
         >
           {t('items.send', { count: picked.length })}

@@ -2,106 +2,107 @@
 
 Versi 1.0, berlaku sejak 1 September 2026.
 
-Syarat dan ketentuan ini mengatur layanan customer service di aplikasi oleh asisten AI dan agen customer service manusia, termasuk kapan percakapan diteruskan kepada agen serta hak dan kewajiban Anda. Ketentuan ini berlaku bagi setiap pelanggan yang menggunakan fitur customer service. Dokumen ini dibaca bersama Syarat Layanan, Kebijakan Refund, Kebijakan Pembatalan Pesanan, Syarat dan Ketentuan Voucher, dan Syarat dan Ketentuan Kompensasi.
+Syarat dan ketentuan ini mengatur layanan customer service di aplikasi, baik oleh asisten AI maupun agen customer service manusia, termasuk kapan percakapan diteruskan kepada agen serta hak dan kewajiban Anda. Dokumen ini berlaku untuk layanan Belanja dan Makanan, dan dibaca bersama Syarat Layanan, kebijakan pesanan kedua layanan, Syarat dan Ketentuan Voucher, serta Syarat dan Ketentuan Kompensasi.
 
-## 1. Ruang Lingkup Layanan
+## 1. Layanan apa saja yang tersedia?
 
-Layanan customer service tersedia melalui fitur customer service di aplikasi. Customer service hanya dapat dihubungi melalui chat di aplikasi. Waspadai pihak yang mengaku sebagai customer service di luar aplikasi, misalnya melalui telepon atau media sosial. Layanan customer service membantu Anda terkait pesanan, pengiriman, refund, pembatalan, voucher, pembayaran, akun, dan Program Loyalitas Member.
+Customer service hanya dapat dihubungi melalui chat di aplikasi. Waspadai pihak yang mengaku sebagai customer service di luar aplikasi, misalnya melalui telepon, pesan, atau media sosial. Customer service membantu Anda terkait pesanan di layanan Belanja dan Makanan, pengiriman paket, pengantaran makanan, komplain dan refund, pembatalan, voucher, pembayaran, akun, dan Program Loyalitas Member.
 
-Setiap percakapan customer service dimulai dengan asisten AI, yaitu asisten virtual berbasis kecerdasan buatan yang menjawab pertanyaan umum dan menangani kasus sederhana secara langsung. Agen customer service adalah petugas manusia dari tim customer service yang menangani kasus kompleks, kasus yang memerlukan peninjauan tambahan, dan permintaan Anda untuk berbicara dengan agen. Anda dapat meminta berbicara dengan agen kapan saja selama percakapan.
+Setiap percakapan dimulai dengan asisten AI, yaitu asisten virtual yang menjawab pertanyaan umum dan menyelesaikan kasus sederhana secara langsung. Agen customer service adalah petugas manusia yang menangani kasus kompleks, kasus yang memerlukan peninjauan tambahan, dan permintaan Anda untuk berbicara dengan agen.
 
-## 2. Jam Layanan
+## 2. Kapan layanan customer service tersedia?
 
-Jam layanan customer service adalah sebagai berikut:
+Jadwal layanan customer service untuk layanan Belanja dan Makanan adalah sebagai berikut:
 
 - Asisten AI tersedia 24 jam setiap hari.
-- Agen customer service manusia tersedia setiap hari pukul 06.00-24.00 WIB.
-- Kasus mendesak, seperti masalah keamanan akun, ditangani 24 jam.
+- Agen customer service manusia tersedia setiap hari pukul 06.00-24.00 WIB, termasuk hari libur.
+- Kasus mendesak, seperti keamanan akun dan keselamatan, ditangani 24 jam.
 
-Di luar jam layanan agen, asisten AI tetap menangani pertanyaan umum dan kasus sederhana. Anda tetap dapat meminta berbicara dengan agen di luar jam layanan agen. Permintaan Anda tetap tercatat, dan kasus yang tidak mendesak ditangani agen pada jam layanan agen berikutnya. Perubahan jam layanan agen pada hari libur tertentu diumumkan di aplikasi.
+Di luar jam layanan agen, asisten AI tetap menangani pertanyaan umum dan kasus sederhana. Permintaan berbicara dengan agen tetap dicatat, dan kasus yang tidak mendesak ditangani pada jam layanan agen berikutnya.
 
-## 3. Yang Dapat Dilakukan Asisten AI
+## 3. Apa yang dapat dilakukan asisten AI?
 
 Asisten AI dapat membantu Anda untuk:
 
-- Memeriksa status pesanan, estimasi waktu tiba, dan informasi kurir.
+- Melacak paket, termasuk ekspedisi, nomor resi, estimasi tiba, dan riwayat perjalanan paket.
+- Memantau pesanan makanan, termasuk status restoran, driver yang mengantar, dan estimasi tiba.
 - Menjelaskan kebijakan dengan menyebutkan dokumen resmi yang menjadi dasarnya.
-- Memeriksa alasan voucher tidak dapat digunakan, termasuk syarat voucher yang belum terpenuhi.
-- Memeriksa kelayakan refund dan memproses refund untuk klaim sederhana yang memenuhi Kebijakan Refund.
-- Membatalkan pesanan yang masih dapat dibatalkan setelah Anda mengonfirmasi secara tegas, misalnya dengan menjawab "ya, batalkan".
-- Memverifikasi tagihan ganda dan mengembalikan pembayaran ganda yang sudah terverifikasi.
-- Membuat tiket tindak lanjut, misalnya untuk masukan tentang merchant, tanpa perlu meneruskan percakapan kepada agen.
+- Memeriksa syarat voucher yang belum terpenuhi.
+- Memeriksa kelayakan komplain dan memproses refund klaim bernilai kecil yang memenuhi kebijakan.
+- Membatalkan pesanan yang masih dapat dibatalkan setelah Anda mengonfirmasi secara tegas.
+- Memverifikasi tagihan ganda dan mengembalikan pembayaran ganda yang terverifikasi.
+- Membuat tiket tindak lanjut, misalnya masukan tentang toko, tanpa meneruskan percakapan.
 - Meneruskan percakapan kepada agen customer service.
 
-Sebagian klaim refund dan pengembalian tagihan ganda memerlukan peninjauan tambahan oleh tim customer service, sehingga tidak semua refund dan pengembalian tagihan ganda dapat diproses langsung oleh asisten AI.
+Sebagian komplain dan pengembalian tagihan ganda memerlukan peninjauan tim customer service, sehingga tidak semua refund dapat diproses langsung oleh asisten AI.
 
-## 4. Batasan Asisten AI
+## 4. Apa batasan asisten AI?
 
 Asisten AI bekerja dalam batasan berikut untuk melindungi Anda dan menjaga keputusan tetap konsisten:
 
-- Asisten AI tidak mengubah atau mengesampingkan keputusan kebijakan. Keputusan atas refund, pembatalan, dan voucher mengikuti dokumen kebijakan resmi yang berlaku.
-- Asisten AI tidak menjanjikan dan tidak memberikan kompensasi. Kompensasi hanya dapat diberikan oleh tim customer service sesuai Syarat dan Ketentuan Kompensasi.
-- Asisten AI tidak pernah meminta kata sandi, kode OTP, PIN, atau nomor kartu lengkap. Jangan kirimkan kata sandi, kode OTP, PIN, atau nomor kartu lengkap melalui percakapan.
-- Asisten AI baru menyatakan refund, pembatalan, atau tindakan lain berhasil setelah sistem mengonfirmasinya.
-- Jika asisten AI tidak menemukan informasi resmi atau tidak cukup yakin dengan jawabannya, asisten AI tidak menebak jawaban. Asisten AI akan menawarkan untuk menghubungkan Anda dengan agen customer service atau meneruskan percakapan kepada agen.
+- Asisten AI tidak mengubah atau mengesampingkan keputusan kebijakan.
+- Asisten AI tidak menjanjikan dan tidak memberikan kompensasi.
+- Asisten AI tidak pernah meminta kata sandi, kode OTP, PIN, atau nomor kartu lengkap.
+- Asisten AI baru menyatakan refund atau pembatalan berhasil setelah sistem mengonfirmasinya.
+- Jika tidak menemukan informasi resmi, asisten AI tidak menebak jawaban dan menawarkan agen.
 
-Jika terdapat perbedaan antara jawaban asisten AI dan dokumen kebijakan resmi, yang berlaku adalah dokumen kebijakan resmi.
+Jika ada perbedaan antara jawaban asisten AI dan dokumen kebijakan resmi, yang berlaku adalah dokumen kebijakan resmi.
 
-## 5. Penerusan ke Agen Manusia
+## 5. Kapan percakapan diteruskan ke agen manusia?
 
 Percakapan diteruskan dari asisten AI kepada agen customer service dalam situasi berikut:
 
-- Anda meminta berbicara dengan agen, misalnya dengan mengetik bahwa Anda ingin berbicara dengan agen atau menekan tombol "Hubungi Customer Service".
-- Masalah keamanan akun, misalnya akun diretas.
-- Masalah keselamatan atau hukum, misalnya keracunan makanan, kecelakaan, pelecehan, atau ancaman hukum. Masalah keselamatan dan hukum ditangani sebagai kasus mendesak.
+- Anda meminta berbicara dengan agen atau menekan tombol Hubungi CS.
+- Masalah keamanan akun, keselamatan, atau hukum, yang ditangani sebagai kasus mendesak.
 - Keluhan berulang yang belum terselesaikan.
-- Klaim yang memerlukan peninjauan tambahan.
-- Kasus bernilai tinggi atau kompleks.
-- Asisten AI tidak cukup yakin untuk menjawab atau menyelesaikan kasus. Dalam situasi ini, asisten AI dapat langsung meneruskan percakapan atau menawarkan tombol "Hubungi Customer Service" kepada Anda.
+- Komplain bernilai besar atau komplain yang memerlukan peninjauan tambahan.
+- Paket terlambat lebih dari 2 hari dari estimasi tiba.
+- Pesanan makanan terlambat 45 menit atau lebih dari estimasi tiba.
+- Asisten AI tidak cukup yakin untuk menjawab atau menyelesaikan kasus.
 
-Saat percakapan diteruskan, agen customer service melihat seluruh riwayat percakapan beserta ringkasan dari asisten AI. Anda tidak perlu mengulang penjelasan dari awal.
+Saat percakapan diteruskan, Anda menerima nomor kasus, perkiraan waktu tunggu, dan jam layanan agen. Selama menunggu, posisi antrean ditampilkan di chat. Agen melihat seluruh riwayat percakapan beserta ringkasan dari asisten AI, sehingga Anda tidak perlu mengulang penjelasan.
 
-## 6. Target Waktu Respons
+## 6. Bisakah saya kembali ke asisten AI saat menunggu agen?
 
-Setelah kasus diteruskan kepada tim customer service, agen menangani kasus berdasarkan tingkat prioritas. Target waktu respons agen selama jam layanan adalah sebagai berikut:
+Bisa. Selama percakapan menunggu agen, tekan Kembali ke Asisten AI untuk membatalkan permintaan agen dan melanjutkan percakapan dengan asisten AI. Pilihan ini tidak tersedia untuk kasus yang wajib ditangani petugas, misalnya keamanan akun, kendala pembayaran, keselamatan, atau komplain yang sedang dalam peninjauan khusus. Anda dapat meminta agen kembali kapan saja.
+
+## 7. Berapa lama agen membalas?
+
+Agen menangani kasus berdasarkan tingkat prioritas. Target waktu respons agen selama jam layanan adalah:
 
 - Prioritas mendesak: 15 menit.
 - Prioritas tinggi: 1 jam.
 - Prioritas sedang: 4 jam.
 - Prioritas rendah: 1x24 jam.
 
-Tingkat prioritas ditentukan oleh sistem berdasarkan jenis dan urgensi kasus. Masalah keselamatan, masalah hukum, dan keamanan akun termasuk kasus mendesak. Target waktu respons adalah sasaran layanan, bukan jaminan. Tingkatan member dalam Program Loyalitas Member tidak memengaruhi prioritas antrean customer service.
+Tingkat prioritas ditentukan sistem berdasarkan jenis dan urgensi kasus. Keselamatan, keamanan pangan, masalah hukum, dan keamanan akun termasuk kasus mendesak, sedangkan laporan pesanan makanan yang terlambat parah ditangani dengan prioritas tinggi. Sesuai Program Loyalitas Member, percakapan member Platinum dilayani lebih dulu dibanding percakapan lain dengan prioritas yang sama. Target waktu respons adalah sasaran layanan, bukan jaminan.
 
-## 7. Bukti Foto dan Lampiran
+## 8. Bukti dan lampiran apa yang dapat dikirim?
 
-Anda dapat melampirkan hingga 4 foto dalam setiap pesan percakapan sebagai bukti, dalam format JPG atau PNG. Lampiran hanya dapat berupa foto, sehingga video dan dokumen tidak dapat dilampirkan dalam percakapan.
+Anda dapat melampirkan hingga 4 foto dalam setiap pesan sebagai bukti, dalam format JPG, PNG, atau WEBP dengan ukuran maksimal 8 MB per foto. Video dan dokumen tidak dapat dilampirkan, sehingga kirimkan tangkapan layar dari video unboxing sebagai foto.
 
-- Klaim item salah, kurang, atau rusak dengan nilai di atas Rp30.000 wajib dilengkapi foto item yang diterima, sesuai Kebijakan Refund.
-- Foto bukti sebaiknya memperlihatkan item dengan jelas, termasuk kemasan atau label pesanan jika ada.
+- Komplain barang dengan nilai klaim di atas Rp50.000 wajib dilengkapi foto atau video unboxing.
+- Komplain pesanan makanan dengan nilai klaim di atas Rp30.000 wajib dilengkapi foto makanan.
+- Foto bukti sebaiknya memperlihatkan barang, label pengiriman, dan nomor resi, atau makanan beserta kemasan dan label pesanan dari restoran.
 - Foto bukti harus asli dan berasal dari pesanan yang diklaim.
-- Jangan melampirkan foto kartu pembayaran atau tangkapan layar yang memuat kata sandi, kode OTP, atau PIN.
+- Jangan melampirkan foto kartu pembayaran atau tangkapan layar yang memuat kata sandi atau kode OTP.
 
-Kami dapat meminta informasi atau foto bukti tambahan untuk memverifikasi klaim.
+## 9. Apa kewajiban pelanggan saat menggunakan layanan?
 
-## 8. Kewajiban dan Etika Pelanggan
+Saat menggunakan layanan customer service, Anda wajib memakai bahasa yang sopan tanpa hinaan atau pelecehan terhadap agen, kurir, driver, penjual, maupun restoran. Berikan informasi yang benar, ajukan komplain sesuai kejadian sebenarnya, dan jaga kerahasiaan kata sandi, kode OTP, serta PIN Anda.
 
-Saat menggunakan layanan customer service, Anda wajib:
+Pelanggaran etika atau komplain yang tidak benar ditindaklanjuti sesuai Syarat Layanan, termasuk pembatasan atau penangguhan akun. Akun berstatus Dalam Peninjauan tetap dapat berbelanja, tetapi komplain dan refund memerlukan peninjauan tambahan.
 
-- Menggunakan bahasa yang sopan, tanpa kata-kata kasar, hinaan, atau pelecehan terhadap agen customer service, kurir, maupun merchant.
-- Memberikan informasi yang benar dan mengajukan klaim sesuai kejadian yang sebenarnya.
-- Tidak mengajukan klaim berulang untuk masalah yang sama, karena setiap pesanan hanya dapat menerima satu refund.
-- Menjaga kerahasiaan kata sandi, kode OTP, dan PIN Anda.
+## 10. Bagaimana cara mengajukan keberatan atas keputusan?
 
-Pelanggaran etika atau klaim yang tidak benar ditindaklanjuti sesuai Syarat Layanan, termasuk pembatasan atau penangguhan akun. Akun berstatus "Dalam Peninjauan" tetap dapat membuat pesanan, tetapi klaim tertentu seperti refund memerlukan peninjauan tambahan oleh tim customer service. Akun berstatus "Ditangguhkan" tidak dapat membuat pesanan, dan keberatan atas status tersebut dapat diajukan melalui customer service.
+Jika Anda tidak setuju dengan keputusan atau jawaban asisten AI, misalnya komplain atau refund yang ditolak, Anda dapat meminta peninjauan oleh agen manusia dalam percakapan yang sama. Ketik bahwa Anda ingin berbicara dengan agen atau tekan tombol Hubungi CS, lalu tambahkan informasi atau foto bukti baru jika ada.
 
-## 9. Penyimpanan Riwayat Percakapan dan Data Pribadi
+Peninjauan keberatan tetap mengikuti kebijakan resmi yang berlaku pada saat komplain diajukan. Hasil peninjauan disampaikan melalui percakapan yang sama.
 
-Riwayat percakapan Anda dengan asisten AI dan agen customer service disimpan selama 12 bulan untuk menjaga kualitas layanan dan menyelesaikan sengketa. Data pribadi Anda diproses sesuai Undang-Undang Pelindungan Data Pribadi.
+## 11. Bagaimana riwayat percakapan dan data pribadi disimpan?
 
-Untuk memverifikasi identitas, customer service menggunakan data yang terdaftar di akun, seperti nama, email, dan pesanan terakhir. Customer service tidak pernah meminta kata sandi, kode OTP, atau PIN. Jika ada pihak yang mengaku sebagai customer service dan meminta data tersebut, jangan berikan dan segera laporkan melalui fitur customer service di aplikasi.
+Riwayat percakapan Anda dengan asisten AI dan agen customer service disimpan selama 12 bulan untuk menjaga kualitas layanan dan menyelesaikan sengketa. Data pribadi Anda diproses sesuai Undang-Undang Pelindungan Data Pribadi. Untuk verifikasi identitas, customer service memakai data yang terdaftar di akun, seperti nama, email, dan pesanan terakhir.
 
-## 10. Keberatan atas Keputusan
+## 12. Bagaimana cara menilai layanan customer service?
 
-Jika Anda tidak setuju dengan keputusan atau jawaban asisten AI, misalnya klaim refund yang ditolak, Anda dapat meminta peninjauan oleh agen manusia dalam percakapan yang sama. Ketik bahwa Anda ingin berbicara dengan agen atau tekan tombol "Hubungi Customer Service". Agen customer service meninjau keberatan berdasarkan riwayat percakapan dan data sistem. Anda dapat menambahkan informasi atau foto bukti baru untuk mendukung keberatan.
-
-Peninjauan keberatan oleh agen tetap mengikuti kebijakan resmi. Keputusan atas klaim refund mengikuti Kebijakan Refund yang berlaku pada saat klaim diajukan. Hasil peninjauan keberatan disampaikan melalui percakapan yang sama.
+Setelah kasus Anda diselesaikan, Anda dapat menilai layanan CS melalui kartu penilaian yang muncul di chat. Beri nilai layanan 1 sampai 5 bintang dan tambahkan komentar jika ingin. Penilaian dapat diperbarui selama percakapan masih tersedia di riwayat, dan dipakai untuk meningkatkan kualitas layanan asisten AI maupun agen.

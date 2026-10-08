@@ -156,10 +156,19 @@ def validate_args(schema: dict[str, Any], args: dict[str, Any]) -> dict[str, Any
         if "enum" in spec and value not in spec["enum"]:
             raise ArgumentError(f"'{key}' must be one of {spec['enum']}")
         if typ == "array":
-            item_type = spec.get("items", {}).get("type", "string")
-            if not all(isinstance(v, _TYPES[item_type]) for v in value):
+            item_spec = spec.get("items", {})
+            item_type = item_spec.get("type", "string")
+            if not all(isinstance(v, _TYPES[item_type]) and not (item_type == "integer" and isinstance(v, bool))
+                       for v in value):
                 raise ArgumentError(f"'{key}' items must be {item_type}")
             value = value[: spec.get("maxItems", 20)]
+            if item_type == "object" and "properties" in item_spec:
+                try:
+                    value = [validate_args(item_spec, v) for v in value]
+                except ArgumentError as exc:
+                    raise ArgumentError(f"'{key}' item: {exc}") from exc
+            elif item_type == "string":
+                value = [v.strip()[: item_spec.get("maxLength", 500)] for v in value]
         if typ in ("integer", "number"):
             if "minimum" in spec and value < spec["minimum"]:
                 raise ArgumentError(f"'{key}' must be >= {spec['minimum']}")

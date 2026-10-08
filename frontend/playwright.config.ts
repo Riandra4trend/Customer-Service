@@ -1,8 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
+import { BACKEND_URL, BASE_URL } from './e2e/support/env';
 
-// The shared dev backend for this build runs on :8010; override with BACKEND_URL=... when needed.
-const BACKEND_URL = process.env.BACKEND_URL ?? 'http://127.0.0.1:8010';
-const BASE_URL = process.env.E2E_BASE_URL ?? 'http://127.0.0.1:5173';
 /**
  * E2E_SERVER=preview runs the suite against a production build (`vite build` + `vite preview` with the same
  * proxy): a handful of chunks instead of hundreds of dev modules, the most stable choice when several suites
@@ -10,7 +8,10 @@ const BASE_URL = process.env.E2E_BASE_URL ?? 'http://127.0.0.1:5173';
  * The default is the dev server (fast feedback, no build).
  */
 const PREVIEW = process.env.E2E_SERVER === 'preview';
-const port = new URL(BASE_URL).port || '5173';
+const base = new URL(BASE_URL);
+const port = base.port || '5173';
+// "[::1]" in a URL is "::1" on the command line; `localhost` lets Vite pick the address the machine resolves.
+const host = base.hostname.replace(/^\[(.*)\]$/, '$1');
 
 // Hundreds of unbundled dev modules per page x workers x projects can exhaust Windows socket buffers
 // (net::ERR_NO_BUFFER_SPACE, blank page): keep the default lower there.
@@ -56,8 +57,8 @@ export default defineConfig({
   ],
   webServer: {
     command: PREVIEW
-      ? `npx pnpm@10 build && npx pnpm@10 exec vite preview --host 127.0.0.1 --port ${port} --strictPort`
-      : 'npx pnpm@10 dev --host 127.0.0.1',
+      ? `npx pnpm@10 build && npx pnpm@10 exec vite preview --host ${host} --port ${port} --strictPort`
+      : `npx pnpm@10 exec vite --host ${host} --port ${port} --strictPort`,
     url: BASE_URL,
     // Reusing a running server is convenient; global-setup checks that it proxies to a live backend.
     reuseExistingServer: true,

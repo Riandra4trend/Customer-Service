@@ -1,5 +1,5 @@
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
-import { describeError, KNOWN_CASE_QUEUES, type Priority, type ResolutionCode } from '../../../lib/api';
+import { describeError, KNOWN_CASE_QUEUES, type Priority } from '../../../lib/api';
 import { useLabels, useLang, useT } from '../../../lib/i18n';
 import { Button, ConfirmDialog, Dialog, Select, TextArea } from '../../../ui';
 import { useAgents } from '../api';
@@ -117,7 +117,7 @@ export function ResolveDialog({
     resolve
       .mutateAsync({
         caseId: caseData.id,
-        vars: { resolution_code: code as ResolutionCode, note: note.trim() || null, customer_message: message.trim() || null },
+        vars: { resolution_code: code, note: note.trim() || null, customer_message: message.trim() || null },
       })
       .then(onClose)
       .catch((err: unknown) => setError(describeError(err, lang)));

@@ -32,7 +32,8 @@ def _clip(text: str, n: int) -> str:
 
 def customer_section(turn: TurnContext) -> str:
     return (f"## CUSTOMER CONTEXT\nName: {turn.customer_name}\nTier: {turn.customer_tier}\n"
-            f"Preferred language: {'Indonesian' if turn.language == 'id' else 'English'}")
+            f"Preferred language: {'Indonesian' if turn.language == 'id' else 'English'}\n"
+            "Services: Belanja (marketplace parcels) and Makanan (food delivery)")
 
 
 def memory_section(turn: TurnContext) -> str:
@@ -86,7 +87,8 @@ def decision_section(outcome: Outcome) -> str:
     if outcome.review_pending:
         lines.append("The case requires additional human review. Do not speculate why.")
     if outcome.escalation:
-        lines.append("The conversation is being handed to a human agent; the system appends the handoff notice.")
+        lines.append("The conversation is being handed to a human agent; the system appends the handoff notice "
+                     "(case number, expected response time, CS hours). Do not repeat any of it.")
     if outcome.suggested_actions:
         lines.append("Buttons shown to the customer: " + "; ".join(a["label"] for a in outcome.suggested_actions))
     return "## DECISION\n" + "\n".join(lines)
@@ -107,7 +109,7 @@ def build_loop_prompt(turn: TurnContext) -> str:
     order = f"\nOrder currently discussed: {turn.current_order_id}" if turn.current_order_id else ""
     return "\n\n".join(s for s in [
         customer_section(turn) + order, memory_section(turn), conversation_section(turn),
-        "## TASK\nHelp with the customer's latest message. Use tools to look up facts before stating them; search "
+        ("## TASK\nHelp with the customer's latest message. Use tools to look up facts before stating them; search "
         "the knowledge base for policy questions and cite results as [S1] etc. using the ref ids the tool returns. "
-        "If you cannot resolve it safely, call handoff_to_human. When done, write the reply to the customer.",
+        "If you cannot resolve it safely, call handoff_to_human. When done, write the reply to the customer."),
     ] if s)

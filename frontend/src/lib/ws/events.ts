@@ -12,8 +12,10 @@ import type {
   ConversationSnapshot,
   ConversationStatus,
   Intent,
+  ISODateTime,
   MessageState,
   Priority,
+  ResolutionCode,
   StaffRole,
 } from '../api/types';
 
@@ -169,7 +171,13 @@ export type CrmTopicEvent =
       conversation_id: string | null;
       status: CaseStatus;
       assigned_agent_id?: string;
-    };
+      /** e.g. CUSTOMER_RETURNED_TO_AI when the customer cancelled the handoff. */
+      resolution_code?: ResolutionCode | (string & {}) | null;
+      /** Sent once, on the first agent reply of a case. */
+      first_response_at?: ISODateTime;
+    }
+  /** The customer rated a resolved conversation (`updated` = it replaced an earlier rating). */
+  | { type: 'conversation.csat'; conversation_id: string; score: number; updated: boolean };
 
 /** Topic "cms": not persisted, no seq; refetch REST state on reconnect (cms.md 4.10). */
 export type CmsTopicEvent =

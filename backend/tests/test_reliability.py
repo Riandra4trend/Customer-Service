@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import socket
 import uuid
 
@@ -15,9 +16,9 @@ from app.llm.base import LLMTimeout, LLMUnavailable
 from app.llm.gemini import CircuitBreaker
 from app.models import AgentRun, Case, ConversationEvent, Message, Refund
 
-from .conftest import db_rows, reply_of
+from .conftest import db_rows, decisions, reply_of
 
-BUDI, AGENT = "budi@example.com", "agent@cs.local"
+BUDI, SITI, AGENT = "budi@example.com", "siti@example.com", "agent@cs.local"
 
 
 @pytest.fixture
@@ -123,6 +124,29 @@ async def test_websocket_heartbeat(api, live):
     await ws.close()
 
 
+async def test_order_updates_reach_the_buyer_and_the_staff_orders_topic(api, live):
+    cust = await _customer_socket(live, await api.login(BUDI))
+    staff = await websockets.connect(f"{live}/ws/staff")
+    await staff.send(json.dumps({"type": "auth", "token": await api.login(AGENT)}))
+    assert json.loads(await staff.recv())["type"] == "auth.ok"
+    await staff.send(json.dumps({"type": "subscribe", "topic": "orders"}))
+    assert json.loads(await staff.recv())["type"] == "subscribed"
+    r = await api.post(BUDI, "/api/shop/checkout", json={
+        "vertical": "FOOD", "payment_method": "EWALLET", "client_request_id": uuid.uuid4().hex,
+        "groups": [{"merchant_id": "MER-25", "items": [{"product_id": "PRD-22507", "quantity": 1}]}]})
+    oid = r.json()["orders"][0]["order_id"]
+    placed = (await _recv_until(cust, lambda e: e["type"] == "order.updated"))[-1]
+    assert placed["order_id"] == oid and placed["source"] == "checkout" and placed["vertical"] == "FOOD"
+    assert "seq" not in placed  # lightweight, not persisted in any conversation
+    await api.post(BUDI, f"/api/shop/orders/{oid}/advance")
+    moved = (await _recv_until(cust, lambda e: e["type"] == "order.updated" and e["source"] == "demo"))[-1]
+    assert moved["status"] == "PROCESSING"
+    seen = await _recv_until(staff, lambda e: e["type"] == "order.updated" and e.get("source") == "demo")
+    assert seen[-1]["customer_id"] == "CUS-1001" and seen[-1]["order_id"] == oid
+    await cust.close()
+    await staff.close()
+
+
 async def test_crm_receives_escalation_in_realtime(api, live):
     staff = await websockets.connect(f"{live}/ws/staff")
     await staff.send(json.dumps({"type": "auth", "token": await api.login(AGENT)}))
@@ -157,42 +181,46 @@ async def test_duplicate_message_processed_once(api):
     assert len(await db_rows(Message, Message.conversation_id == cid, Message.role == "ai")) == 1
 
 
+SOCKS = "Pesanan ORD-10002: kaus kaki sport tidak ada di dalam paket."
+
+
 async def test_duplicate_refund_request_creates_one_refund(api):
     s = await api.session(BUDI)
     cid = s["conversation"]["id"]
-    reply_of(await api.say(BUDI, cid, "ORD-10002 saya pesan ayam tapi yang datang nasi"))
-    r2 = reply_of(await api.say(BUDI, cid, "ORD-10002 saya pesan ayam tapi yang datang nasi, tolong refund lagi"))
+    reply_of(await api.say(BUDI, cid, SOCKS))
+    r2 = reply_of(await api.say(BUDI, cid, SOCKS + " Tolong refund lagi."))
     refunds = await db_rows(Refund, Refund.order_id == "ORD-10002")
-    assert len(refunds) == 1
-    assert "sudah memiliki refund" in r2["content"]
+    assert len(refunds) == 1 and refunds[0].amount == 35_000
+    assert await decisions(cid) == ["ELIGIBLE", "ITEM_ALREADY_CLAIMED"]
+    assert [c["kind"] for c in r2["cards"]][:1] == ["refund"]  # shows the existing refund
 
 
 async def test_gemini_timeouts_fall_back_safely(api, llm):
     def boom(**_):
         raise LLMTimeout()
 
-    llm.on("understand", boom).on("respond", boom)
+    llm.on("understand", boom).on("respond", boom).on("agent_loop", boom)
     s = await api.session(BUDI)
-    r = reply_of(await api.say(BUDI, s["conversation"]["id"], "Pesanan ORD-10003 belum datang, saya mau refund"))
-    assert "Rp45.000" in r["content"]  # correct outcome from deterministic fallbacks
+    r = reply_of(await api.say(BUDI, s["conversation"]["id"], SOCKS))
+    assert "Rp35.000" in r["content"]  # correct outcome from deterministic fallbacks
     run = (await db_rows(AgentRun, AgentRun.conversation_id == s["conversation"]["id"]))[0]
     assert run.used_fallback and run.outcome == "action"
 
 
 async def test_payment_provider_failure_never_claims_success(api):
     payment_provider.fail_next = 5
-    s = await api.session(BUDI)
-    res = await api.say(BUDI, s["conversation"]["id"], "Pesanan ORD-10003 belum datang, saya mau refund")
+    res = await api.claim(BUDI, "ORD-10003", "NOT_RECEIVED")
     r = reply_of(res)
-    assert "berhasil diproses" not in r["content"] and "belum berhasil" in r["content"]
-    assert "Tidak ada perubahan" in r["content"]
+    cid = res["conversation_id"]
+    assert "berhasil diproses" not in r["content"] and not [c for c in r["cards"] if c["kind"] == "refund"]
     assert not await db_rows(Refund, Refund.order_id == "ORD-10003")  # savepoint rolled back
-    case = (await db_rows(Case, Case.conversation_id == s["conversation"]["id"]))[0]
+    case = (await db_rows(Case, Case.conversation_id == cid))[0]
     assert case.escalation_reason == "tool_failure" and case.queue == "refund"
-    # safe retry by a human later: same idempotency key, provider back up → exactly one refund
+    assert res["conversation"]["status"] == "WAITING_FOR_AGENT"
+    # safe retry by a human later: provider back up → exactly one refund
     payment_provider.fail_next = 0
-    await api.post(AGENT, f"/api/crm/conversations/{s['conversation']['id']}/takeover")
-    out = (await api.post(AGENT, f"/api/crm/conversations/{s['conversation']['id']}/actions", json={
+    await api.post(AGENT, f"/api/crm/conversations/{cid}/takeover")
+    out = (await api.post(AGENT, f"/api/crm/conversations/{cid}/actions", json={
         "tool": "create_refund_request", "args": {"order_id": "ORD-10003", "reason_code": "NOT_RECEIVED",
                                                   "idempotency_key": uuid.uuid4().hex}})).json()
     assert out["ok"] and len(await db_rows(Refund, Refund.order_id == "ORD-10003")) == 1
@@ -222,7 +250,10 @@ async def test_vector_store_failure_does_not_invent_policy(api, monkeypatch):
     assert r["citations"] == [] and "gangguan" in r["content"] and "hari kerja" not in r["content"]
 
 
-async def test_rapid_messages_are_ordered_and_all_answered(api):
+@pytest.mark.parametrize("attempt", range(int(os.environ.get("RAPID_REPEAT", "1"))))
+async def test_rapid_messages_are_ordered_and_all_answered(api, attempt):
+    """Three messages without waiting: every one is answered exactly once, events stay gap-free (the lost-wakeup
+    race used to leave one RECEIVED). Run with RAPID_REPEAT=10 (or more) to hunt for flakiness."""
     s = await api.session(BUDI)
     cid = s["conversation"]["id"]
     for text in ("halo", "Berapa lama proses refund?", "terima kasih"):
@@ -233,17 +264,83 @@ async def test_rapid_messages_are_ordered_and_all_answered(api):
 
     await processor.wait_all()
     msgs = await db_rows(Message, Message.conversation_id == cid, Message.role == "customer")
-    assert all(m.state == "COMPLETED" for m in msgs)
+    assert len(msgs) == 3 and all(m.state == "COMPLETED" for m in msgs)
+    runs = await db_rows(AgentRun, AgentRun.conversation_id == cid)
+    handled = [mid for run in runs for mid in run.message_ids]
+    assert sorted(handled) == sorted(m.id for m in msgs)  # each message processed exactly once
     seqs = [e.seq for e in await db_rows(ConversationEvent, ConversationEvent.conversation_id == cid)]
     assert sorted(seqs) == list(range(1, len(seqs) + 1))  # gap-free total order
+
+
+async def _send(cid: str, text: str) -> str:
+    from app.db.session import session_scope
+    from app.models import Conversation
+    from app.services import conversations as convs
+
+    async with session_scope() as db:
+        conv = await db.get(Conversation, cid)
+        msg, _ = await convs.ingest_customer_message(db, conv, content=text, client_message_id=uuid.uuid4().hex,
+                                                     customer_name="Budi")
+        return msg.id
+
+
+async def _state(mid: str) -> str:
+    return (await db_rows(Message, Message.id == mid))[0].state
+
+
+async def test_a_message_arriving_while_the_drain_finishes_is_still_answered(api, monkeypatch):
+    """Deterministic lost-wakeup check: message 2 is committed and kicked while the drain releases its lease after
+    finding no more work. The drain must look again (re-kick flag) instead of exiting."""
+    from app.agent.runtime import processor
+    from app.services import conversations as convs
+
+    cid = (await api.session(BUDI))["conversation"]["id"]
+    original = convs.release_lease
+    injected: dict[str, str] = {}
+    calls = {"n": 0}
+
+    async def release(db, conversation_id, owner):
+        calls["n"] += 1
+        if conversation_id == cid and calls["n"] == 2 and "m2" not in injected:
+            injected["m2"] = await _send(cid, "Pesanan ORD-10001 sudah sampai mana?")
+            processor.kick(cid)  # the drain task is still running: this wake-up used to be lost
+            await asyncio.sleep(0.2)
+        await original(db, conversation_id, owner)
+
+    monkeypatch.setattr(convs, "release_lease", release)
+    m1 = await _send(cid, "halo kak")
+    processor.kick(cid)
+    await processor.wait(cid)
+    await processor.wait_all()
+    assert "m2" in injected
+    assert await _state(m1) == "COMPLETED" and await _state(injected["m2"]) == "COMPLETED"
+    assert len(await db_rows(Message, Message.conversation_id == cid, Message.role == "ai")) == 2
+
+
+async def test_sweeper_answers_a_message_that_was_never_kicked(api, monkeypatch):
+    from app.agent.runtime import processor
+    from app.config import get_settings
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "agent_sweep_interval_seconds", 0.2)
+    monkeypatch.setattr(settings, "agent_stale_message_seconds", 0.3)
+    cid = (await api.session(BUDI))["conversation"]["id"]
+    mid = await _send(cid, "Berapa lama proses refund?")  # e.g. the process that should have kicked it died
+    processor.kick((await api.session(SITI))["conversation"]["id"])  # any kick starts the sweeper
+    for _ in range(100):
+        if await _state(mid) == "COMPLETED":
+            break
+        await asyncio.sleep(0.1)
+    await processor.wait_all()
+    assert await _state(mid) == "COMPLETED"
 
 
 async def test_crash_recovery_marks_interrupted_turns(api):
     s = await api.session(BUDI)
     cid = s["conversation"]["id"]
     from app.db.session import session_scope
-    from app.services import conversations as convs
     from app.models import Conversation
+    from app.services import conversations as convs
 
     async with session_scope() as db:
         conv = await db.get(Conversation, cid)

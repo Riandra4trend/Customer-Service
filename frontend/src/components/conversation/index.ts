@@ -14,7 +14,9 @@ export {
 } from './MessageBubble';
 export { MessageCards, OrderCard, RefundCard, VoucherCard } from './MessageCards';
 export { Citations, type CitationsProps } from './Citations';
-export { SuggestedActions, type SuggestedActionsProps } from './SuggestedActions';
+export { SuggestedActions, type SuggestedActionsProps, type ActivationOrigin } from './SuggestedActions';
+export { closePartialMarkdown, hidePendingCitationMarkers, streamingMarkdown } from './streamingMarkdown';
+export { buildClaimSummary, parseClaimSummary, type ClaimSummary, type ClaimSummaryLine } from './claimSummary';
 export {
   TypingIndicator,
   HandoffBanner,

@@ -3,7 +3,7 @@ import type { ToolStatus } from '../../../lib/api';
 import { formatRupiah } from '../../../lib/format';
 import { useLabels, useT } from '../../../lib/i18n';
 import { refundStatusTone } from '../../../lib/status';
-import { Badge, Button, Icon, Id, Money, Timestamp, type IconName } from '../../../ui';
+import { Badge, Button, CopyButton, Icon, Id, Money, Timestamp, type IconName } from '../../../ui';
 import { crmMessages } from '../i18n';
 import { useCrmLabels } from '../labels';
 import { Field, Fields } from '../shared';
@@ -57,10 +57,13 @@ export function OutcomeBanner({ response, title, onRetry, retrying }: { response
   );
 }
 
-export function EligibilityView({ decision, customerSentPhoto }: { decision: RefundDecision; customerSentPhoto: boolean }) {
+type VerticalProp = 'MARKET' | 'FOOD' | null | undefined;
+
+export function EligibilityView({ decision, customerSentPhoto, vertical }: { decision: RefundDecision; customerSentPhoto: boolean; vertical?: VerticalProp }) {
   const t = useT(crmMessages);
   const crm = useCrmLabels();
   const labels = useLabels();
+  const v = decision.vertical ?? vertical;
   const tone = decision.decision_code === 'ELIGIBLE' ? 'success' : decision.eligible ? 'attention' : 'danger';
   return (
     <div className={styles.resultBody}>
@@ -77,11 +80,22 @@ export function EligibilityView({ decision, customerSentPhoto }: { decision: Ref
         <Field label={t('pay.total')}>
           <Money amount={decision.facts.order_total} />
         </Field>
-        <Field label={t('track.status')}>{labels.orderStatus(decision.facts.order_status)}</Field>
+        <Field label={t('track.status')}>{labels.orderStatus(decision.facts.order_status, v)}</Field>
+        <Field label={t('field.reason')}>{crm.refundReason(decision.reason_code, v)}</Field>
+        {decision.claim_deadline ? (
+          <Field label={t('elig.deadline')}>
+            <Timestamp value={decision.claim_deadline} mode="datetime" />
+          </Field>
+        ) : null}
         <Field label={t('result.policy')}>{decision.policy_version}</Field>
       </Fields>
       <ul className={styles.flags}>
-        {decision.requires_human ? <li>{t('elig.requiresHuman')}</li> : null}
+        {decision.requires_human ? (
+          <li>
+            {t('elig.requiresHuman')}
+            {decision.review_reason ? ` (${crm.reviewReason(decision.review_reason)})` : ''}
+          </li>
+        ) : null}
         {decision.requires_evidence ? <li>{t('elig.requiresEvidence')}</li> : null}
         {decision.facts.high_value ? <li>{t('elig.highValue')}</li> : null}
         {typeof decision.facts.minutes_past_eta === 'number' && decision.facts.minutes_past_eta > 0 ? (
@@ -102,14 +116,27 @@ export function EligibilityView({ decision, customerSentPhoto }: { decision: Ref
           })}
         </p>
       ) : null}
+      {decision.facts.invalid_items && decision.facts.invalid_items.length > 0 ? (
+        <ul className={styles.flags}>
+          {decision.facts.invalid_items.map((i) => (
+            <li key={i.item_id}>{t('elig.invalidQty', { name: i.name, requested: i.requested, claimable: i.claimable })}</li>
+          ))}
+        </ul>
+      ) : null}
+      {decision.facts.already_claimed_items && decision.facts.already_claimed_items.length > 0 ? (
+        <p className={styles.subtle}>{t('elig.alreadyClaimed', { items: decision.facts.already_claimed_items.join(', ') })}</p>
+      ) : null}
       {decision.refund_items.length > 0 ? (
         <div>
           <h4 className={styles.miniTitle}>{t('elig.items')}</h4>
           <ul className={styles.itemList}>
             {decision.refund_items.map((item) => (
               <li key={item.item_id}>
-                <span>
-                  {item.quantity}x {item.name}
+                <span className={styles.stack}>
+                  <span>
+                    {item.quantity}x {item.name}
+                  </span>
+                  {item.variant ? <span className={styles.subtle}>{item.variant}</span> : null}
                 </span>
                 <Money amount={item.amount} />
               </li>
@@ -121,23 +148,30 @@ export function EligibilityView({ decision, customerSentPhoto }: { decision: Ref
   );
 }
 
-export function CancellationView({ decision }: { decision: CancellationDecision }) {
+export function CancellationView({ decision, vertical }: { decision: CancellationDecision; vertical?: VerticalProp }) {
   const t = useT(crmMessages);
   const crm = useCrmLabels();
   const labels = useLabels();
+  const v = decision.vertical ?? vertical;
   return (
     <div className={styles.resultBody}>
       <div className={styles.inlineRow}>
         <Badge tone={decision.allowed ? 'success' : 'danger'} size="md">
           {decision.allowed ? t('cancel.allowed') : t('cancel.notAllowed')}
         </Badge>
-        <Badge size="md">{crm.cancellation(decision.decision_code)}</Badge>
+        <Badge size="md">{crm.cancellation(decision.decision_code, v)}</Badge>
       </div>
       <Fields>
         <Field label={t('cancel.refundLabel')}>
           <Money amount={decision.refund_amount} />
         </Field>
-        {decision.order_status ? <Field label={t('track.status')}>{labels.orderStatus(decision.order_status)}</Field> : null}
+        {decision.order_status ? <Field label={t('track.status')}>{labels.orderStatus(decision.order_status, v)}</Field> : null}
+        {decision.refund_method ? <Field label={t('result.method')}>{labels.refundMethod(decision.refund_method)}</Field> : null}
+        {decision.grace_ends_at ? (
+          <Field label={t('cancel.graceEnds')}>
+            <Timestamp value={decision.grace_ends_at} mode="datetime" />
+          </Field>
+        ) : null}
         <Field label={t('result.policy')}>{decision.policy_version}</Field>
       </Fields>
       {decision.requires_human_if_insisted ? <p className={styles.subtle}>{t('cancel.insist')}</p> : null}
@@ -145,13 +179,16 @@ export function CancellationView({ decision }: { decision: CancellationDecision 
   );
 }
 
-export function TrackingView({ data }: { data: DeliveryTracking }) {
+export function TrackingView({ data, vertical }: { data: DeliveryTracking; vertical?: VerticalProp }) {
   const t = useT(crmMessages);
   const labels = useLabels();
+  const v = data.vertical ?? vertical;
+  const food = v === 'FOOD' || !!data.driver;
+  const tracking = data.tracking_number ?? data.courier?.tracking_number ?? null;
   return (
     <div className={styles.resultBody}>
       <Fields>
-        <Field label={t('track.status')}>{labels.orderStatus(data.status)}</Field>
+        <Field label={t('track.status')}>{labels.orderStatus(data.status, v)}</Field>
         <Field label={t('track.eta')}>
           <Timestamp value={data.eta_at} mode="datetime" />
         </Field>
@@ -164,18 +201,45 @@ export function TrackingView({ data }: { data: DeliveryTracking }) {
         <Field label={t('track.address')} wide>
           {data.delivery_address}
         </Field>
-        {data.courier ? (
+        {food && data.driver ? (
           <>
-            <Field label={t('track.courier')} wide>
-              {t('track.courierValue', { name: data.courier.name, vehicle: data.courier.vehicle, rating: data.courier.rating })}
-            </Field>
-            <Field label={t('track.phone')}>
-              <span className="mono">{data.courier.phone || '-'}</span>
-            </Field>
+            <Field label={t('order.driver')}>{data.driver.name}</Field>
+            <Field label={t('order.vehicle')}>{[data.driver.vehicle, data.driver.plate].filter(Boolean).join(' · ') || '-'}</Field>
+            {data.driver.phone ? (
+              <Field label={t('order.driverPhone')}>
+                <span className="mono">{data.driver.phone}</span>
+              </Field>
+            ) : null}
           </>
         ) : null}
+        {!food && data.courier ? (
+          <>
+            <Field label={t('order.courierCompany')}>
+              <span className={styles.stack}>
+                <span>{data.courier.name}</span>
+                {data.courier.service ? <span className={styles.subtle}>{t('order.serviceValue', { service: data.courier.service })}</span> : null}
+              </span>
+            </Field>
+            <Field label={t('order.tracking')}>
+              {tracking ? (
+                <span className={styles.inlineRow}>
+                  <span className="mono">{tracking}</span>
+                  <CopyButton value={tracking} label={t('order.copyTracking', { number: tracking })} />
+                </span>
+              ) : (
+                t('order.noTracking')
+              )}
+            </Field>
+            {data.courier.phone ? (
+              <Field label={t('order.courierPhone')}>
+                <span className="mono">{data.courier.phone}</span>
+              </Field>
+            ) : null}
+          </>
+        ) : null}
+        {data.recipient_name ? <Field label={t('order.recipientName')}>{data.recipient_name}</Field> : null}
         {data.courier_note ? (
-          <Field label={t('track.note')} wide>
+          <Field label={food ? t('order.driverNote') : t('track.note')} wide>
             {data.courier_note}
           </Field>
         ) : null}
@@ -191,11 +255,27 @@ export function TrackingView({ data }: { data: DeliveryTracking }) {
           </Field>
         ) : null}
       </Fields>
+      {data.tracking && data.tracking.length > 0 ? (
+        <div>
+          <h4 className={styles.miniTitle}>{t('track.latest')}</h4>
+          <ul className={styles.itemList}>
+            {[...data.tracking].reverse().map((e, i) => (
+              <li key={`${e.event}-${e.at ?? i}`}>
+                <span className={styles.stack}>
+                  <span>{labels.orderEvent(e.event)}</span>
+                  <span className={styles.subtle}>{e.description}</span>
+                </span>
+                <Timestamp value={e.at} mode="datetime" className={styles.subtle} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
     </div>
   );
 }
 
-export function PaymentsView({ data }: { data: PaymentLookup }) {
+export function PaymentsView({ data, vertical }: { data: PaymentLookup; vertical?: VerticalProp }) {
   const t = useT(crmMessages);
   const crm = useCrmLabels();
   return (
@@ -228,7 +308,7 @@ export function PaymentsView({ data }: { data: PaymentLookup }) {
                   <th scope="row" className="mono">
                     {p.payment_id}
                   </th>
-                  <td>{crm.paymentMethod(p.method)}</td>
+                  <td>{crm.paymentMethod(p.method, vertical)}</td>
                   <td>{crm.paymentStatus(p.status)}</td>
                   <td className={styles.num}>
                     <Money amount={p.amount} />

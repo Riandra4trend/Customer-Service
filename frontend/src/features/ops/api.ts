@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { apiFetch } from '../../lib/api';
+import { apiFetch, type ReadyResponse } from '../../lib/api';
 import type { AuditLogResponse, AuditQuery, OpsMetrics, OrderDetail, SystemInfo, ToolCatalogResponse } from './types';
 
 /** Query keys of the Ops area (every key starts with 'ops' so invalidations never collide with other areas). */
@@ -10,6 +10,7 @@ export const opsKeys = {
   audit: (query: AuditQuery) => ['ops', 'audit', query] as const,
   tools: () => ['ops', 'tools'] as const,
   system: () => ['ops', 'system'] as const,
+  ready: () => ['ops', 'ready'] as const,
   order: (orderId: string) => ['ops', 'order', orderId] as const,
 };
 
@@ -80,6 +81,20 @@ export function useSystemInfo() {
     queryFn: ({ signal }) => apiFetch<SystemInfo>('/api/ops/system', { signal }),
     staleTime: 60_000,
     refetchOnWindowFocus: false,
+  });
+}
+
+/**
+ * GET /ready (public): the LLM model check made at startup (`llm_status` ok | unverified | local | "error: ...").
+ * The system page shows it beside the configuration, because "configured" alone says nothing about health.
+ */
+export function useReadiness() {
+  return useQuery({
+    queryKey: opsKeys.ready(),
+    queryFn: ({ signal }) => apiFetch<ReadyResponse>('/ready', { signal, auth: false, handleUnauthorized: false }),
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
+    retry: false,
   });
 }
 

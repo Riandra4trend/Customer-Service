@@ -1,116 +1,103 @@
 # Customer Service Platform
 
-AI customer service with Gemini, RAG over a knowledge base, and agentic workflows for orders, refunds,
-cancellations and vouchers, plus a CRM for human agents, a CMS for knowledge and an Ops dashboard. How it fits
-together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+AI customer service for a super app with two services: **Belanja** (a Shopee/Tokopedia-like marketplace) and
+**Makanan** (GoFood/GrabFood/ShopeeFood-like food delivery). Customers browse, order and pay, follow their orders,
+file item-level complaints and get refunds from an AI assistant (Gemini + RAG over a versioned knowledge base +
+policy-checked tools), or a human agent. Staff work in a CRM, a CMS for the knowledge base and an Ops dashboard.
+How it fits together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-> **Frontend:** the React app lives in `frontend/` (customer chat, CRM, CMS and Ops consoles); see
-> [Frontend](#frontend). Every feature can also be used through the API (Swagger UI at `/api/docs`).
+> **Presenting the demo?** Follow [PANDUAN-DEMO.md](PANDUAN-DEMO.md) (Bahasa Indonesia): start-up on Windows,
+> accounts, and every demo flow with exact clicks and the expected result.
 
-## Quick start
+## Features
 
-Needs Python 3.12+ and [uv](https://docs.astral.sh/uv/getting-started/installation/). A Gemini API key is
-optional: without one the platform runs offline with deterministic replies and local embeddings.
+| Area | What you can do |
+|---|---|
+| Belanja | Catalog with 14 stores (Official Store / Star Seller), search, variants, multi-store cart, checkout per store with courier choice, vouchers, e-wallet / card / virtual account / COD, resi tracking, 7-day complaints |
+| Makanan | 10 restaurants with menus, options and add-ons (spice level, extras, notes), one-restaurant cart, delivery fee by distance, driver tracking with ETA, 24-hour complaints (quality 12 h), late-order escalation |
+| Orders | Pesanan with Semua / Belanja / Makanan switch and status tabs, order detail, "Bayar sekarang (simulasi)", a simulator that moves new orders (paid, packed or cooking, on the way, arrived) and a "Lanjutkan status (demo)" button, complaint wizard with photos, Komplain page |
+| AI assistant (Bantuan) | Order status, refunds per item and quantity (photo rule, AI limit, high-value and risk checks), not received, cancellations with confirmation, double charges, voucher diagnosis, cited answers from the knowledge base, handoff to a human with queue position, return to AI, CSAT |
+| CRM | Queue with filters (view, queue, priority, SLA, service, assignee, case status), take over and reply, AI-suggested replies with internal sources, refund / cancel / compensation tools within the agent limit, supervisor approvals, customer and order panels with masked PII |
+| CMS | Document library, versions with review (four eyes) and publishing, chunk viewer, retrieval test, prompt-injection detection, OCR for scans (with Gemini), policy rule sets per service |
+| Ops | Live metrics (conversations, AI turns, latency, CSAT, Belanja vs Makanan, refunds, tools, knowledge searches) and the audit log |
 
-```bash
+## Quick start (Windows PowerShell)
+
+Needs Python 3.12+, [uv](https://docs.astral.sh/uv/getting-started/installation/) and Node 24 (pnpm runs through
+`npx`). Port 8000 is often taken by another app, so the backend runs on **8001** and the frontend on **5173**.
+
+```powershell
 cd backend
-uv sync                                                  # install dependencies into backend/.venv
-cp .env.example .env                                     # optional: put GEMINI_API_KEY=... in .env
-uv run python scripts/run_sample_scenarios.py --dev-db   # load all data + knowledge, play every scenario
-uv run uvicorn app.main:app --reload                     # API on http://localhost:8000
+uv sync                                          # dependencies into backend/.venv
+Copy-Item .env.example .env                      # first time only; then edit .env (see below)
+uv run python -m app.seed.sample_data --reset    # load the demo data (server stopped)
+uv run uvicorn app.main:app --reload --port 8001
 ```
 
-Open http://localhost:8000/api/docs, run `POST /api/auth/login` with `admin@cs.local` / `Demo123!`, copy the
-`access_token` and press **Authorize**.
+```powershell
+cd frontend
+npx pnpm@10 install
+$env:BACKEND_URL = "http://127.0.0.1:8001"; npx pnpm@10 dev    # http://localhost:5173
+```
 
-## Loading the data and the knowledge
+Open http://localhost:5173 and sign in; every account's password is `Demo123!` (the login page lists them). The
+API is also documented at http://127.0.0.1:8001/api/docs.
 
-| Layer | Contents | How it gets in |
+Recommended `backend/.env` keys (every setting has a default in `app/config.py`; see `.env.example`):
+
+| Key | Value | Why |
 |---|---|---|
-| Base demo data | 4 customers, 14 orders, vouchers, 8 knowledge documents (refund policy v3.0 and v3.1, delivery, cancellation, voucher T&C, payment FAQ, general FAQ, terms of service v4.0, internal dispute SOP) | Automatically on the first server start with an empty database (`SEED_DEMO_DATA=true`), or by either command below |
-| Sample pack (`backend/sample-data/`) | 6 more customers, 16 orders, payments, refunds, CRM cases with chat history, 7 knowledge PDFs (guides, T&C, internal agent handbook) | Either command below |
-| CMS test files (`sample-data/cms-tests/`) | Terms of service v4.1, a PDF with a planted prompt injection, a scanned PDF | Uploaded by hand in the CMS, or by `--dev-db` |
+| `GEMINI_API_KEY` | optional | With a key Gemini writes the replies and OCRs scanned PDFs. Without one (or when the free-tier quota runs out) the deterministic offline agent answers; every flow still works |
+| `GEMINI_MODEL` | `gemini-3.6-flash` | |
+| `EMBEDDING_PROVIDER` | `fastembed` | Free local multilingual embeddings (the first run downloads ~1.1 GB); `local` = fast keyword-grade hashing, no download |
 
-Pick one. Both wipe the dev database (`backend/data/cs.db`), so stop the server first:
+## Demo data
 
-- `uv run python -m app.seed.sample_data --reset` loads base + sample pack: 15 knowledge documents published
-  and every scenario still untouched. Choose this to try the scenarios yourself.
-- `uv run python scripts/run_sample_scenarios.py --dev-db` loads the same, then plays every customer chat,
-  CRM and CMS scenario into the database: 17 documents (terms v4.1 published, v4.0 superseded, the
-  injection test with its flagged section, the scanned PDF), a full CRM queue, the audit log and the Ops
-  dashboard. Choose this to look around. Add `--offline` to skip Gemini.
+`uv run python -m app.seed.sample_data --reset` wipes the dev database (`backend/data/cs.db`) and loads both packs
+through the real ingestion and approval pipeline. Stop the server first.
 
-Good to know:
+| Pack | Contents |
+|---|---|
+| Base (`app/seed/data.py`, `catalog_data.py`, `food_data.py`) | 4 customers (Budi is the showcase for both services), 13 stores and 10 restaurants with 200+ products and dishes, couriers and drivers, 38 orders, vouchers, 13 knowledge documents |
+| Sample pack (`app/seed/sample_data.py`, `sample-data/`) | 6 more customers, a store, 34 orders, payments, refunds, CRM cases with chat history (CS-SMP001..006), 7 knowledge PDFs |
+| CMS test files (`sample-data/cms-tests/`) | Terms of service v4.1 (versioning), a PDF with a planted prompt injection, a scanned PDF (needs OCR) — upload them by hand |
 
-- Load the data with the same `.env` the server uses. Knowledge is searched with the embedding model it was
-  indexed with, so after adding or removing `GEMINI_API_KEY`, reload or re-index once
-  (`POST /api/cms/reindex-all` as `km@cs.local`).
-- The scanned PDF needs OCR (a Gemini key). Without one it ends as `FAILED: No extractable text`, which is the
-  expected result.
-- Times are relative to loading: SLA timers, "late order" and the 5-minute cancellation grace all start then.
-  Reload to refresh them.
-- Don't upload `sample-data/data/*.pdf` to the CMS. Those are reference sheets; the agent reads orders from
-  the database.
+- Times are relative to loading (SLA timers, late orders, the 5- and 60-minute cancellation windows, complaint
+  windows): reset right before a demo.
+- `sample_data.SCENARIOS` is the machine-readable playbook (C01-C43 Belanja, F01-F17 Makanan); the readable version
+  is `backend/sample-data/data/panduan-uji-coba.pdf`.
+- `uv run python scripts/run_sample_scenarios.py --dev-db` instead loads the data and plays every scenario into it
+  (full CRM queue, audit log and Ops numbers).
+- Knowledge is searched with the embedding model it was indexed with; after changing `EMBEDDING_PROVIDER` the
+  server embeds the missing chunks in the background (or reset the data).
 
 ## Logins
-
-Every account's password is `Demo123!`.
 
 | Staff | Role |
 |---|---|
 | `admin@cs.local` | Admin: everything, Ops dashboard and audit log |
 | `km@cs.local` | Knowledge manager: upload, submit and publish in the CMS |
-| `supervisor@cs.local` | Approves documents and refunds above the agent limit, sees risk data and full PII |
-| `agent@cs.local`, `agent2@cs.local` | CRM agents |
+| `supervisor@cs.local` | Approves documents and refunds above the agent limit (up to Rp10.000.000), sees risk data and full PII |
+| `agent@cs.local`, `agent2@cs.local` | CRM agents (refunds up to Rp500.000) |
 | `viewer@cs.local` | Read-only |
 
 Customers (`@example.com`): `budi`, `siti`, `andi`, `maya` (base) and `rudi`, `dewi`, `fajar`, `kevin`, `hendra`,
-`putri` (sample pack). What to type as each of them, and what should happen, is in the test playbook
-`backend/sample-data/data/panduan-uji-coba.pdf`.
-
-## Using the API
-
-| Area | Endpoints |
-|---|---|
-| Customer chat | `POST /api/chat/session` with `{"new": true}`, then `POST /api/chat/message` with `{"conversation_id", "client_message_id", "content", "wait": true}`; `GET /api/chat/orders`; WebSocket `/ws/customer-service` |
-| CRM | `GET /api/crm/queue`, `GET /api/crm/conversations/{id}`, `POST .../takeover`, `POST .../assist`, `GET /api/crm/customers/{id}`, `GET /api/crm/refunds/pending`; WebSocket `/ws/staff` |
-| CMS | `GET /api/cms/documents`, `POST /api/cms/documents` (upload), `POST /api/cms/versions/{id}/submit\|approve\|publish`, `GET /api/cms/versions/{id}/chunks`, `POST /api/cms/search` |
-| Ops | `GET /api/ops/metrics?hours=24`, `GET /api/ops/audit`, `GET /api/ops/tools`, `GET /api/ops/system` |
-
-## Frontend
-
-React 19 + TypeScript + Vite in `frontend/` (design direction: [frontend/DESIGN.md](frontend/DESIGN.md)). Needs
-Node 24; pnpm is used through `npx`, so nothing has to be installed globally.
-
-```bash
-cd frontend
-npx pnpm@10 install                                          # dependencies (pnpm-lock.yaml)
-BACKEND_URL=http://localhost:8000 npx pnpm@10 dev            # http://localhost:5173, proxies /api, /ws, /health, /ready
-```
-
-Vite proxies the API and the WebSockets to `BACKEND_URL` (default `http://localhost:8000`), so the browser
-stays same-origin. Sign in at `/login`; in development the page lists the demo accounts (password `Demo123!`).
-Customers land on the chat at `/`, staff on `/crm`, `/cms` or `/ops` depending on their role.
-
-| Command (in `frontend/`) | What it does |
-|---|---|
-| `npx pnpm@10 run typecheck` / `lint` | TypeScript (strict) and ESLint (typescript-eslint, react-hooks, jsx-a11y) |
-| `npx pnpm@10 run test` | Unit and component tests (Vitest + Testing Library) |
-| `npx pnpm@10 run build` | Production build into `frontend/dist` |
-| `BACKEND_URL=http://localhost:8000 npx pnpm@10 run e2e` | Playwright end-to-end tests against a running backend with the demo data (uses the installed Google Chrome; starts Vite itself unless one is already running on :5173) |
-
-The e2e suite signs in with the demo accounts, so load the data first (see above). Before the tests it checks
-that the backend answers and that the web server on :5173 proxies to it, and warms up the dev server.
-Options: `E2E_WORKERS` sets the Playwright worker count (default 2 on Windows, 3 elsewhere, because every
-login writes to the SQLite database); `E2E_SERVER=preview` runs against a production build (`vite build` +
-`vite preview` with the same proxy), the steadiest choice when several suites run at once;
-`E2E_SHOTS_ROOT=<dir>` stores the suites' screenshots under `<dir>/<area>/`. In development,
-`/__dev/ui` shows the shared dialogs, menus, toasts and the realtime connection on one page.
+`putri` (sample pack). What each one is good for: [PANDUAN-DEMO.md](PANDUAN-DEMO.md#2-akun-demo).
 
 ## Tests
 
-```bash
+```powershell
 cd backend
-uv run pytest                                              # full suite, offline
-uv run python scripts/run_sample_scenarios.py --offline    # play every scenario on a throw-away database
+uv run pytest -q                                            # full suite, offline
+uv run python scripts/run_sample_scenarios.py --offline     # every scenario on a throw-away database
+uv run ruff check app tests scripts
+
+cd ../frontend
+npx pnpm@10 run typecheck; npx pnpm@10 run lint; npx pnpm@10 run test; npx pnpm@10 run build
+$env:BACKEND_URL = "http://127.0.0.1:8001"; npx pnpm@10 run e2e   # Playwright (installed Chrome) against a running
+                                                                   # backend with freshly loaded demo data
 ```
+
+The e2e suite starts Vite itself unless one already runs on :5173 (`E2E_BASE_URL` points it elsewhere) and checks
+first that the web server proxies to a live backend. `E2E_WORKERS` sets the worker count (default 2 on Windows);
+`E2E_SERVER=preview` runs against a production build. In development, `/__dev/ui` shows the shared UI components.

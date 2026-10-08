@@ -6,7 +6,7 @@ import { Badge, Button, EmptyState, ErrorState, Icon, PageHeader, SegmentedContr
 import { useToolCatalog } from '../api';
 import { OpsNav } from '../components/OpsNav';
 import { opsMessages, type OpsMessageKey } from '../i18n';
-import { labelFor } from '../labels';
+import { isOpsKey, labelFor } from '../labels';
 import type { JsonSchemaProperty, ToolDescriptor } from '../types';
 import {
   CRM_ACTION_TOOLS,
@@ -43,6 +43,12 @@ function constraintText(t: TFunction<OpsMessageKey>, c: Constraint, fmt: (n: num
   }
 }
 
+/** The tool's description in the UI language, or null for a tool the dictionary does not know yet. */
+function localizedDescription(t: TFunction<OpsMessageKey>, tool: ToolDescriptor): string | null {
+  const key = `toolDesc.${tool.name}`;
+  return isOpsKey(key) ? t(key) : null;
+}
+
 /** /ops/tools: the 20 registered tools, financial first, with permissions, arguments and idempotency notes. */
 export function ToolsPage() {
   const t = useT(opsMessages);
@@ -59,7 +65,7 @@ export function ToolsPage() {
   }
 
   const tools = useMemo(() => query.data?.tools ?? [], [query.data]);
-  const groups = useMemo(() => groupTools(tools, risk, q), [tools, risk, q]);
+  const groups = useMemo(() => groupTools(tools, risk, q, (tool) => localizedDescription(t, tool)), [tools, risk, q, t]);
   const shown = groups.reduce((n, g) => n + g.tools.length, 0);
 
   // Deep link from the dashboard (/ops/tools#create_refund_request): bring that tool into view once loaded.
@@ -175,9 +181,17 @@ function RefundLimits() {
         {t('tools.limitsTitle')}
       </h3>
       <ul className={styles.limitsList}>
-        <li>{t('tools.limitAi', { amount: formatRupiah(REFUND_LIMITS.aiAutoRefund) })}</li>
+        <li>
+          {t('tools.limitAi', { market: formatRupiah(REFUND_LIMITS.aiAutoRefund), food: formatRupiah(REFUND_LIMITS.aiAutoRefundFood) })}
+        </li>
         <li>{t('tools.limitAgent', { amount: formatRupiah(REFUND_LIMITS.agent) })}</li>
         <li>{t('tools.limitSupervisor', { amount: formatRupiah(REFUND_LIMITS.supervisor) })}</li>
+        <li>
+          {t('tools.limitHighValue', {
+            market: formatRupiah(REFUND_LIMITS.highValueMarket),
+            food: formatRupiah(REFUND_LIMITS.highValueFood),
+          })}
+        </li>
         <li>{t('tools.limitFourEyes')}</li>
         <li>
           {t('tools.limitCompensation', {
@@ -195,6 +209,7 @@ function ToolCard({ tool, open, targeted, onToggle }: { tool: ToolDescriptor; op
   const labels = useLabels();
   const { lang } = useLang();
   const fmt = (n: number) => formatNumber(n, lang);
+  const description = localizedDescription(t, tool);
   const args = argumentsOf(tool);
   const outputs = Object.entries(tool.output_schema ?? {});
   const aiOnly = tool.actors.length === 1 && tool.actors[0] === 'ai';
@@ -239,9 +254,13 @@ function ToolCard({ tool, open, targeted, onToggle }: { tool: ToolDescriptor; op
         </ul>
       </header>
 
-      <p className={styles.description} lang="en">
-        {tool.description}
-      </p>
+      {description ? (
+        <p className={styles.description}>{description}</p>
+      ) : (
+        <p className={styles.description} lang="en">
+          {tool.description}
+        </p>
+      )}
 
       <dl className={styles.meta}>
         <div>
@@ -276,6 +295,12 @@ function ToolCard({ tool, open, targeted, onToggle }: { tool: ToolDescriptor; op
           {t('tools.showSchema')}
         </summary>
         <div className={styles.schemaBody}>
+          {description ? (
+            <p className={styles.original}>
+              <span className={styles.muted}>{t('tools.descriptionOriginal')}: </span>
+              <span lang="en">{tool.description}</span>
+            </p>
+          ) : null}
           {args.length === 0 ? (
             <p className={styles.muted}>{t('tools.noArgs')}</p>
           ) : (

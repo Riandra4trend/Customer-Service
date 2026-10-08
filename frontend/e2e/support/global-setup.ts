@@ -6,6 +6,7 @@
  *    workers ask for hundreds of them at once (cold starts caused blank pages on Windows).
  */
 import { chromium, type FullConfig } from '@playwright/test';
+import { BACKEND_SERVICE, BACKEND_URL, BASE_URL } from './env';
 
 async function getJson(url: string): Promise<{ ok: boolean; status: number; body: unknown }> {
   try {
@@ -24,12 +25,17 @@ async function getJson(url: string): Promise<{ ok: boolean; status: number; body
 }
 
 export default async function globalSetup(config: FullConfig): Promise<void> {
-  const backend = process.env.BACKEND_URL ?? 'http://127.0.0.1:8010';
-  const baseURL = String(config.projects[0]?.use.baseURL ?? 'http://127.0.0.1:5173');
+  const backend = BACKEND_URL;
+  const baseURL = String(config.projects[0]?.use.baseURL ?? BASE_URL);
 
   const direct = await getJson(`${backend}/health`);
   if (!direct.ok) {
     throw new Error(`e2e: the backend does not answer at ${backend}/health (${direct.status}). Start it or set BACKEND_URL.`);
+  }
+  // Older backends do not name themselves; one that does must be this platform (port 8000 is often another app).
+  const service = typeof direct.body === 'object' && direct.body !== null ? (direct.body as { service?: unknown }).service : undefined;
+  if (service !== undefined && service !== BACKEND_SERVICE) {
+    throw new Error(`e2e: BACKEND_URL=${backend} is "${String(service)}", not the Customer Service backend. Set BACKEND_URL to it.`);
   }
   const proxied = await getJson(`${baseURL}/health`);
   if (!proxied.ok) {

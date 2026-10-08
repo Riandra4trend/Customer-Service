@@ -17,6 +17,7 @@ WORKFLOWS: dict[Intent, Workflow] = {
     Intent.WRONG_ITEM: orders.item_issue,
     Intent.MISSING_ITEM: orders.item_issue,
     Intent.DAMAGED_ITEM: orders.item_issue,
+    Intent.NOT_AS_DESCRIBED: orders.item_issue,
     Intent.REFUND_REQUEST: orders.refund_request,
     Intent.REFUND_STATUS: orders.refund_status,
     Intent.CANCEL_ORDER: orders.cancel_order,

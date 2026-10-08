@@ -282,7 +282,10 @@ export function Drawer({
             </h2>
             <IconButton label={t('action.close')} icon="close" onClick={onClose} tooltip={false} />
           </div>
-          <div className={cx(styles.drawerBody, flush && styles.drawerBodyFlush)}>{children}</div>
+          {/* Scrollable region: focusable so keyboard users can scroll it (axe scrollable-region-focusable). */}
+          <div className={cx(styles.drawerBody, flush && styles.drawerBodyFlush)} role="region" aria-labelledby={rest['aria-label'] ? undefined : titleId} aria-label={rest['aria-label']} tabIndex={0}>
+            {children}
+          </div>
           {footer ? <div className={styles.drawerFooter}>{footer}</div> : null}
           <div ref={hostRef} className={styles.layerHost} />
         </>

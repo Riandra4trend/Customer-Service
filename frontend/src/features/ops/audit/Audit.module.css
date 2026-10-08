@@ -310,6 +310,15 @@
   gap: var(--space-3);
 }
 
+/* An order line: name, then variant / notes, then the claimed badge (left-aligned, never stretched). */
+.itemText {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+
 .refundItem {
   display: flex;
   flex-direction: column;

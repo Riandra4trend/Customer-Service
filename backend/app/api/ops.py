@@ -7,7 +7,7 @@ from statistics import median
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.tools.base import REGISTRY
@@ -25,9 +25,11 @@ from app.models import (
     Case,
     CaseStatus,
     Conversation,
+    Order,
     Refund,
     RetrievalLog,
     ToolCall,
+    Vertical,
 )
 from app.rag.index import get_revision
 from app.services.conversations import iso
@@ -82,6 +84,13 @@ async def dashboard(hours: int = Query(24, ge=1, le=24 * 30), principal: Princip
         RetrievalLog.created_at >= since, RetrievalLog.success.is_(True), RetrievalLog.result_count == 0))).scalar_one()
     assist = dict((await db.execute(select(AssistEvent.action, func.count()).where(AssistEvent.created_at >= since)
                                     .group_by(AssistEvent.action))).all())
+    csat_rows = dict((await db.execute(select(Conversation.csat_score, func.count()).where(
+        Conversation.csat_at >= since, Conversation.csat_score.is_not(None))
+        .group_by(Conversation.csat_score))).tuples().all())
+    csat_count = sum(csat_rows.values())
+    csat_avg = round(sum(score * n for score, n in csat_rows.items()) / csat_count, 2) if csat_count else None
+
+    by_vertical = await _by_vertical(db, since)
 
     lat = [r.latency_ms for r in runs]
     ftok = [r.first_token_ms for r in runs if r.first_token_ms is not None]
@@ -119,7 +128,10 @@ async def dashboard(hours: int = Query(24, ge=1, le=24 * 30), principal: Princip
         "window_hours": hours,
         "conversations": {"total": total_convs, "ai_resolved": ai_resolved, "human_escalated": escalated_convs,
                           "automation_rate": round(ai_resolved / len(ai_convs), 3) if ai_convs else None,
-                          "escalation_rate": round(len(esc_conv_ids & ai_convs) / len(ai_convs), 3) if ai_convs else None},
+                          "escalation_rate": round(len(esc_conv_ids & ai_convs) / len(ai_convs), 3) if ai_convs else None,
+                          # customer satisfaction (1..5) given in the window
+                          "csat_avg": csat_avg, "csat_count": csat_count,
+                          "csat_distribution": {str(s): int(csat_rows.get(s, 0)) for s in range(1, 6)}},
         "cases": {"open": open_cases, "sla_breached": breached, "resolved": len(resolved_cases),
                   "avg_resolution_min": int(sum(resolution_minutes) / len(resolution_minutes)) if resolution_minutes else None,
                   "median_first_response_min": int(median(first_response)) if first_response else None},
@@ -146,10 +158,40 @@ async def dashboard(hours: int = Query(24, ge=1, le=24 * 30), principal: Princip
         "realtime": {"ws_customer": _gauge(metrics.WS_CONNECTIONS, "customer"),
                      "ws_staff": _gauge(metrics.WS_CONNECTIONS, "staff")},
         "assist": assist,
+        # SPEC v2: orders placed (incl. checkout orders), refunds and cases per business line in the window
+        "by_vertical": by_vertical,
         "intents": dict(sorted(intents.items(), key=lambda kv: -kv[1])),
         "outcomes": outcomes,
         "series": sorted(series.values(), key=lambda b: b["t"]),
     }
+
+
+async def _by_vertical(db: AsyncSession, since: datetime) -> dict[str, Any]:
+    """{MARKET|FOOD: {orders, checkout_orders, refunds, refund_amount_completed, cases}, cases_without_order}."""
+    out: dict[str, Any] = {v: {"orders": 0, "checkout_orders": 0, "refunds": 0, "refund_amount_completed": 0,
+                               "cases": 0} for v in Vertical.ALL}
+    vertical = func.coalesce(Order.vertical, Vertical.MARKET)
+    for v, count, simulated in (await db.execute(
+            select(vertical, func.count(), func.coalesce(func.sum(case((Order.simulated.is_(True), 1), else_=0)), 0))
+            .where(Order.placed_at >= since).group_by(vertical))).all():
+        if v in out:
+            out[v].update(orders=int(count), checkout_orders=int(simulated))
+    for v, count, amount in (await db.execute(
+            select(vertical, func.count(Refund.id),
+                   func.coalesce(func.sum(case((Refund.status == "COMPLETED", Refund.amount), else_=0)), 0))
+            .join(Order, Order.id == Refund.order_id).where(Refund.created_at >= since).group_by(vertical))).all():
+        if v in out:
+            out[v].update(refunds=int(count), refund_amount_completed=int(amount))
+    without_order = 0
+    for v, count in (await db.execute(
+            select(Order.vertical, func.count(Case.id)).select_from(Case).outerjoin(Order, Order.id == Case.order_id)
+            .where(Case.created_at >= since).group_by(Order.vertical))).all():
+        if v in out:
+            out[v]["cases"] = int(count)
+        else:
+            without_order += int(count)
+    out["cases_without_order"] = without_order
+    return out
 
 
 @router.get("/audit")

@@ -5,6 +5,7 @@ import { commonMessages, useLabels, useT } from '../../lib/i18n';
 import {
   Badge,
   Button,
+  cx,
   DataTable,
   EmptyState,
   ErrorState,
@@ -22,11 +23,14 @@ import { MAX_QUERY } from './forms';
 import { hasInjectionWarning, isProcessing, libraryAttention, type LibraryAttention } from './lifecycle';
 import { AudienceBadge, LifecycleBadge, LiveStateTag, Mono, ProcessingBadge, useCmsT } from './parts';
 import { UploadDialog } from './UploadDialog';
+import { useMediaQuery } from './useMediaQuery';
 import styles from './Library.module.css';
 import { DOC_TYPES, LIFECYCLES, type Audience, type DocType, type DocumentListItem, type DocumentListQuery, type DocumentStatus } from './types';
 
 const PAGE_SIZE = 25;
 const SERVER_CAP = 500;
+/** Below this width the "latest version", "review" and "updated" columns fold into a line under the title. */
+const ALL_COLUMNS_QUERY = '(min-width: 1280px)';
 
 type StatusFilter = 'active' | 'archived' | 'all';
 type ProcessingFilter = '' | 'active' | 'READY' | 'FAILED';
@@ -84,13 +88,22 @@ function clientFilter(docs: readonly DocumentListItem[], f: Filters): DocumentLi
   });
 }
 
+type AttentionTone = 'attention' | 'danger' | 'brand';
+
+/** CSS Modules export camelCase names only: tone classes are looked up through a map, never built from a string. */
+const TONE_CLASS: Record<AttentionTone, string | undefined> = {
+  attention: styles.toneAttention,
+  danger: styles.toneDanger,
+  brand: styles.toneBrand,
+};
+
 /** The focal line: what needs a person right now, in words, each item one click away. */
 function AttentionSummary({ attention, onFilter }: { attention: LibraryAttention; onFilter: (patch: Record<string, string>) => void }) {
   const t = useCmsT();
   const { can } = useAuth();
   const canApprove = can('knowledge:approve');
   const canPublish = can('knowledge:publish');
-  const items: { key: string; tone: 'attention' | 'danger' | 'brand'; icon: 'clock' | 'warning' | 'refresh' | 'shield' | 'check'; text: string; action: ReactNode }[] = [];
+  const items: { key: string; tone: AttentionTone; icon: 'clock' | 'warning' | 'refresh' | 'shield' | 'check'; text: string; action: ReactNode }[] = [];
 
   if (attention.inReview > 0) {
     items.push({
@@ -175,7 +188,7 @@ function AttentionSummary({ attention, onFilter }: { attention: LibraryAttention
       ) : (
         <ul className={styles.attentionList}>
           {items.map((item) => (
-            <li key={item.key} className={`${styles.attentionItem} ${styles[`tone${item.tone.charAt(0).toUpperCase()}${item.tone.slice(1)}`] ?? ''}`}>
+            <li key={item.key} className={cx(styles.attentionItem, TONE_CLASS[item.tone])}>
               <span className={styles.attentionIcon}>
                 <Icon name={item.icon} size={18} />
               </span>
@@ -195,6 +208,7 @@ export function LibraryPage() {
   const labels = useLabels();
   const navigate = useNavigate();
   const { can } = useAuth();
+  const allColumns = useMediaQuery(ALL_COLUMNS_QUERY);
   const [params, setParams] = useSearchParams();
   const filters = useMemo(() => readFilters(params), [params]);
   const [qInput, setQInput] = useState(filters.q);
@@ -263,6 +277,8 @@ export function LibraryPage() {
     {
       id: 'title',
       header: t('col.document'),
+      // Phones: the title is the card's heading (no label column).
+      mobileLabel: '',
       rowHeader: true,
       sortValue: (d) => d.title,
       cell: (d) => (
@@ -281,6 +297,25 @@ export function LibraryPage() {
             ))}
             {d.tags.length > 3 ? <span>+{d.tags.length - 3}</span> : null}
           </span>
+          {allColumns ? null : (
+            // Narrow screens: what the folded "latest", "review" and "updated" columns would say.
+            <span className={styles.compactMeta}>
+              {d.latest_version && d.latest_version.id !== d.published_version?.id ? (
+                <span className={styles.versionCell}>
+                  {t('col.latest')} <Mono>v{d.latest_version.version_label}</Mono>
+                  <LifecycleBadge lifecycle={d.latest_version.lifecycle_status} />
+                </span>
+              ) : null}
+              {d.pending_review > 0 ? (
+                <Badge tone="attention" icon="clock">
+                  {t('cell.pending', { count: d.pending_review })}
+                </Badge>
+              ) : null}
+              <span>
+                {t('col.updated')} <Timestamp value={d.updated_at} />
+              </span>
+            </span>
+          )}
         </div>
       ),
     },
@@ -356,6 +391,7 @@ export function LibraryPage() {
     },
   ];
 
+  const shownColumns = allColumns ? columns : columns.filter((c) => c.id !== 'latest' && c.id !== 'review' && c.id !== 'updated');
   const canUpload = can('knowledge:upload');
   const statusOptions = [
     { value: 'active', label: t('filter.statusActive') },
@@ -492,7 +528,7 @@ export function LibraryPage() {
       ) : (
         <div className={styles.tableWrap}>
           <DataTable
-            columns={columns}
+            columns={shownColumns}
             rows={pageRows}
             getRowId={(d) => d.id}
             caption={t('table.caption')}

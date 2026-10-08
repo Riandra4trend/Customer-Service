@@ -1,4 +1,4 @@
-import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { expectNoHorizontalOverflow, expectNoSeriousA11yViolations } from './support/a11y';
 import { loginViaApi, type E2eLogin } from './support/auth';
 import { shoot } from './support/screens';
@@ -44,7 +44,7 @@ async function say(page: Page, text: string) {
   await composer(page).press('Enter');
 }
 
-/** The newest AI answer bubble (completed, with text). */
+/** The message list (the welcome while the conversation is empty). */
 function transcript(page: Page) {
   return page.getByRole('region', { name: /^(Percakapan dengan|Conversation with)/ });
 }
@@ -53,24 +53,26 @@ async function waitForLive(page: Page) {
   await expect(page.getByText(/^(Tersambung|Connected)$/)).toBeVisible({ timeout: 20_000 });
 }
 
-function shotName(info: TestInfo, name: string) {
-  return name;
-}
-
 test.describe('customer chat', () => {
   test('order status: the AI asks which order, the pick-order button answers it', async ({ page }, info) => {
     await freshConversation(page, 'budi@example.com');
-    await page.goto('/');
+    // The help chat lives at /help (Beranda is "/").
+    await page.goto('/help');
     await expect(page.getByRole('heading', { level: 2, name: /Halo Budi|Hi Budi/ })).toBeVisible();
     await waitForLive(page);
-    await shoot(page, info, AREA, shotName(info, 'welcome-id'));
+    await shoot(page, info, AREA, 'welcome-id');
 
-    await page.getByRole('button', { name: /Pesanan saya di mana\?/ }).click();
-    const chip = page.getByRole('button', { name: /ORD-10001/ });
+    // Budi has several orders on their way, so the AI asks which one (data-agnostic: any offered order).
+    await say(page, 'Pesanan saya di mana?');
+    const chip = page.getByRole('group', { name: /^(Pilihan balasan|Reply options)$/ }).getByRole('button', { name: /ORD-\d{4,8}/ }).first();
     await expect(chip).toBeVisible({ timeout: 30_000 });
+    const orderId = /ORD-\d{4,8}/.exec((await chip.textContent()) ?? '')?.[0] ?? '';
+    expect(orderId).not.toBe('');
     await chip.click();
-    await expect(transcript(page).getByText('ORD-10001', { exact: false }).last()).toBeVisible();
-    await expect(page.getByText(/Kopi Senja Selatan/).last()).toBeVisible({ timeout: 30_000 });
+    await expect(transcript(page).getByText(orderId, { exact: false }).last()).toBeVisible();
+    await expect(transcript(page).getByRole('article', { name: new RegExp(`^(Pesanan|Order) ${orderId}$`) }).last()).toBeVisible({
+      timeout: 30_000,
+    });
     await expectNoHorizontalOverflow(page);
     await shoot(page, info, AREA, 'order-status-id');
     await expectNoSeriousA11yViolations(page);

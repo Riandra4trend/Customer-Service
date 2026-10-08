@@ -2,85 +2,68 @@
 
 Versi 1.0, berlaku sejak 1 September 2026.
 
-Panduan ini menjelaskan metode pembayaran di aplikasi, cara kerja saldo akun, dan langkah yang perlu Anda lakukan jika pembayaran gagal atau tertagih dua kali. Panduan ini ditujukan untuk pelanggan dan melengkapi FAQ Pembayaran, Kebijakan Refund, Kebijakan Pembatalan Pesanan, serta Syarat dan Ketentuan Kompensasi.
+Panduan ini menjelaskan cara membayar dengan setiap metode pembayaran di layanan Belanja dan Makanan, cara kerja saldo akun, dan langkah yang perlu Anda lakukan jika pembayaran gagal atau tertagih dua kali. Panduan ini melengkapi FAQ Pembayaran, Kebijakan Pengembalian Barang dan Dana, dan Kebijakan Pembatalan Pesanan.
 
-## 1. Metode Pembayaran
+## 1. Metode pembayaran apa saja yang bisa dipakai?
 
-Kami menerima empat metode pembayaran: saldo e-wallet, kartu kredit dan debit, transfer bank virtual account, serta bayar di tempat (COD) untuk wilayah tertentu. Selain itu, saldo akun di dalam aplikasi dapat digunakan untuk membayar pesanan berikutnya.
+Untuk pesanan Belanja, kami menerima empat metode pembayaran: transfer bank virtual account, e-wallet, kartu kredit atau debit, dan bayar di tempat (COD) untuk pesanan yang memenuhi syarat. Untuk pesanan Makanan, metode yang tersedia adalah e-wallet, kartu kredit atau debit, dan tunai kepada driver; virtual account tidak tersedia untuk pesanan makanan. Saldo akun dapat dipakai untuk memotong total pembayaran pesanan berikutnya.
 
-Total pembayaran terdiri dari subtotal, ongkos kirim, dan biaya layanan, dikurangi potongan voucher jika ada. Sebagian voucher hanya berlaku untuk metode pembayaran tertentu sesuai Syarat dan Ketentuan Voucher.
+Total pembayaran terdiri dari subtotal harga barang atau menu, ongkos kirim, dan biaya layanan (Rp1.000 per pesanan Belanja, Rp2.000 per pesanan Makanan), dikurangi potongan voucher dan potongan ongkos kirim jika ada. Sebagian voucher hanya berlaku untuk metode pembayaran tertentu sesuai Syarat dan Ketentuan Voucher. Metode pembayaran tidak dapat diganti setelah pesanan dibuat.
 
-Metode pembayaran tidak dapat diganti setelah pesanan dibuat. Batalkan pesanan jika masih memungkinkan sesuai Kebijakan Pembatalan Pesanan, lalu buat pesanan baru dengan metode pembayaran lain. Pesanan dianggap sah setelah pembayaran berhasil atau, untuk COD, setelah pesanan dikonfirmasi merchant.
+## 2. Bagaimana cara membayar dengan e-wallet?
 
-## 2. Saldo E-Wallet
+Pilih e-wallet saat checkout, lalu konfirmasi pembayaran di aplikasi e-wallet yang terbuka. Pastikan saldo e-wallet cukup sebelum membayar. Saldo e-wallet dikelola oleh penyedia dompet digital dan berbeda dengan saldo akun di marketplace kami.
 
-Pembayaran dengan saldo e-wallet memotong saldo dompet digital yang Anda pilih saat checkout. Pastikan saldo e-wallet Anda mencukupi sebelum membayar. Saldo e-wallet dikelola oleh penyedia dompet digital dan berbeda dengan saldo akun, yaitu saldo di dalam aplikasi kami.
+Refund ke e-wallet diproses instan, paling lambat 1x24 jam. Jika saldo e-wallet terpotong tetapi pembayaran gagal, dana yang tertahan kembali otomatis dalam 1x24 jam.
 
-Refund dan pengembalian dana pembatalan ke saldo e-wallet diproses secara instan. Jika saldo e-wallet terpotong tetapi pembayaran gagal, dana yang tertahan kembali otomatis dalam 1x24 jam. Beberapa voucher hanya berlaku untuk pembayaran dengan saldo e-wallet.
+## 3. Bagaimana cara membayar dengan kartu kredit atau debit?
 
-## 3. Kartu Kredit dan Debit
+Masukkan data kartu di halaman pembayaran. Bank penerbit dapat meminta kode OTP bank atau kode 3-D Secure, yang hanya dimasukkan di halaman bank dan tidak pernah di kolom chat. Jangan membagikan kode OTP bank, PIN, atau nomor kartu lengkap kepada orang lain, termasuk customer service.
 
-Untuk pembayaran dengan kartu kredit atau kartu debit, bank penerbit dapat meminta kode OTP bank atau kode 3-D Secure untuk mengamankan transaksi. Kode OTP bank atau kode 3-D Secure hanya dimasukkan di halaman bank penerbit yang muncul saat pembayaran, tidak pernah di kolom chat.
+Jika pembayaran kartu gagal, pastikan data kartu benar dan limit mencukupi, lalu coba lagi atau hubungi bank penerbit. Refund ke kartu kredit atau debit diterima dalam 3-7 hari kerja, tergantung bank penerbit.
 
-Jangan membagikan kode OTP bank, kode 3-D Secure, PIN, atau nomor kartu lengkap kepada siapa pun, termasuk customer service. Customer service dan asisten AI kami tidak pernah meminta kata sandi, kode OTP, PIN, atau nomor kartu lengkap. Abaikan setiap permintaan data kartu yang mengatasnamakan kami dan laporkan kepada customer service melalui chat di aplikasi.
+## 4. Bagaimana cara membayar dengan virtual account?
 
-Jika pembayaran dengan kartu gagal, pastikan data kartu sudah benar dan kartu masih aktif, lalu coba lagi atau hubungi bank penerbit. Refund ke kartu kredit atau kartu debit diterima dalam 1-3 hari kerja, tergantung bank penerbit.
+Virtual account hanya tersedia untuk pesanan Belanja. Setelah checkout, aplikasi menampilkan nomor virtual account untuk pesanan Anda. Tekan Bayar pada pesanan di tab Belum Bayar untuk melihat nomor virtual account, total tagihan, dan batas waktunya. Lakukan transfer dengan nominal yang sama persis dalam 24 jam sejak pesanan dibuat.
 
-## 4. Transfer Bank Virtual Account
+Pesanan virtual account yang belum dibayar dalam 24 jam dibatalkan otomatis dan pindah ke tab Dibatalkan. Setelah transfer diterima, status pesanan berubah menjadi Menunggu diproses penjual. Jika Anda sudah mentransfer tetapi status tidak berubah, hubungi customer service dan lampirkan bukti transfer. Refund untuk pembayaran virtual account dikirim ke rekening bank Anda dalam 1-3 hari kerja.
 
-Jika Anda memilih transfer bank virtual account, aplikasi menampilkan nomor virtual account untuk pesanan tersebut. Lakukan transfer sesuai total pembayaran dalam waktu 60 menit setelah pesanan dibuat. Pesanan dengan virtual account yang belum dibayar dalam 60 menit dibatalkan otomatis dan berstatus "dibatalkan". Voucher yang dipakai pada pesanan tersebut dikembalikan ke akun selama masa berlakunya belum habis.
+## 5. Bagaimana ketentuan bayar di tempat (COD)?
 
-Setelah transfer diterima, status pesanan berubah menjadi "pembayaran dikonfirmasi". Jika Anda sudah mentransfer tetapi status pesanan tidak berubah atau pesanan sudah dibatalkan otomatis, hubungi customer service melalui aplikasi dan lampirkan bukti transfer. Pengembalian dana untuk pembayaran virtual account diterima di rekening bank dalam 1-3 hari kerja.
+COD tersedia jika pilihan tersebut muncul di halaman checkout. Ketersediaannya bergantung pada alamat tujuan, layanan ekspedisi, toko, dan total belanja. Pesanan COD diteruskan ke penjual setelah dikonfirmasi, dan pembayaran dilakukan tunai kepada kurir saat paket diterima.
 
-## 5. Bayar di Tempat (COD)
+Bayarkan hanya sebesar total yang tertera di aplikasi dan siapkan uang pas. Pembatalan pesanan COD sebelum paket dikirim tidak memerlukan pengembalian dana. Jika pesanan COD memenuhi syarat refund, refund diberikan sebagai saldo akun. Untuk pesanan makanan, bayar di tempat disebut Tunai: uang diserahkan kepada driver saat makanan tiba, dan refund untuk pesanan tersebut juga diberikan sebagai saldo akun.
 
-Bayar di tempat (COD) tersedia di Jakarta, Bandung, dan Surabaya untuk pesanan dengan total pembayaran hingga Rp300.000. Di luar wilayah tersebut atau untuk total pesanan di atas Rp300.000, pilihan COD tidak tersedia dan Anda perlu memilih metode pembayaran lain.
+## 6. Apa itu saldo akun?
 
-Pesanan COD dianggap sah setelah dikonfirmasi merchant. Pembayaran COD dilakukan kepada kurir saat pesanan diterima. Siapkan uang pas jika memungkinkan.
+Saldo akun adalah saldo di dalam marketplace kami. Saldo akun terisi dari refund pesanan COD, termasuk pesanan makanan yang dibayar tunai, dan kompensasi dari tim customer service, dan dapat dipakai untuk memotong total pembayaran pesanan berikutnya.
 
-Karena tidak ada dana yang dibayarkan di muka, pembatalan pesanan COD tidak memerlukan pengembalian dana. Jika pesanan COD memenuhi syarat refund, misalnya karena item salah, kurang, atau rusak, refund diberikan dalam bentuk saldo akun sesuai Kebijakan Refund.
-
-## 6. Saldo Akun
-
-Saldo akun adalah saldo di dalam aplikasi kami. Saldo akun terisi dari refund pesanan COD dan kompensasi dari tim customer service. Saldo akun dapat digunakan untuk membayar pesanan berikutnya.
-
-Saldo akun tidak dapat dicairkan menjadi uang tunai, tidak dapat ditarik ke rekening bank atau e-wallet, dan tidak dapat dipindahkan ke akun lain.
-
-Masa berlaku saldo akun bergantung pada asalnya:
+Saldo akun tidak dapat dicairkan menjadi uang tunai, tidak dapat ditarik ke rekening bank atau e-wallet, dan tidak dapat dipindahkan ke akun lain. Masa berlaku saldo akun bergantung pada asalnya:
 
 - Saldo akun dari refund tidak memiliki masa berlaku.
-- Saldo akun dari kompensasi berlaku 90 hari sejak hari kompensasi diberikan.
+- Saldo akun dari kompensasi berlaku 90 hari sejak kompensasi diberikan.
 
-Jika Anda berencana menghapus akun, gunakan saldo akun terlebih dahulu. Sisa saldo akun tidak dapat dikembalikan setelah penghapusan akun selesai.
+Jika Anda berencana menghapus akun, gunakan saldo akun terlebih dahulu, karena sisa saldo akun tidak dapat dikembalikan setelah akun dihapus.
 
-## 7. Pembayaran Gagal atau Dana Tertahan
+## 7. Bagaimana jika pembayaran gagal atau dana tertahan?
 
-Pembayaran dapat gagal, misalnya karena saldo tidak mencukupi, koneksi terputus, atau transaksi ditolak penyedia pembayaran. Terkadang penyedia pembayaran menahan dana sementara (otorisasi) meskipun pembayaran gagal. Dana yang tertahan kembali otomatis dalam 1x24 jam tanpa perlu tindakan dari Anda.
+Pembayaran dapat gagal karena saldo tidak cukup, koneksi terputus, atau transaksi ditolak penyedia pembayaran. Terkadang penyedia pembayaran menahan dana sementara walaupun pembayaran gagal. Dana yang tertahan kembali otomatis dalam 1x24 jam tanpa perlu tindakan dari Anda.
 
-Sebelum membayar ulang, periksa status pesanan di aplikasi. Jika status pesanan sudah "pembayaran dikonfirmasi" atau status berikutnya, misalnya "diterima restoran" atau "sedang disiapkan restoran", pembayaran Anda berhasil dan tidak perlu diulang.
+Sebelum membayar ulang, periksa status pesanan. Jika status sudah Menunggu diproses penjual atau status berikutnya, pembayaran berhasil dan tidak perlu diulang. Jika dana tertahan belum kembali setelah 1x24 jam, hubungi customer service dan sertakan nomor pesanan, metode pembayaran, dan tangkapan layar bukti pemotongan saldo.
 
-Jika dana tertahan belum kembali setelah 1x24 jam, hubungi customer service melalui aplikasi dan sertakan:
+## 8. Bagaimana tagihan ganda dikembalikan?
 
-- Nomor pesanan atau waktu transaksi.
-- Metode pembayaran yang digunakan.
-- Tangkapan layar bukti pemotongan saldo atau mutasi rekening, maksimal 4 foto per pesan dalam format JPG atau PNG.
+Tagihan ganda terjadi jika ada dua pembayaran berhasil untuk pesanan yang sama dengan nominal yang sama dalam waktu berdekatan. Laporkan tagihan ganda melalui chat dan sebutkan pesanan yang terkait. Asisten AI memeriksa pembayaran Anda dan mengembalikan tagihan ganda yang terverifikasi ke metode pembayaran asal, lalu mengonfirmasinya setelah pengembalian tercatat di sistem.
 
-## 8. Tagihan Ganda
+Tagihan ganda dengan nominal besar diteruskan kepada tim pembayaran beserta riwayat percakapan, sehingga Anda tidak perlu menjelaskan ulang. Dua pesanan berbeda dengan nominal yang sama bukan tagihan ganda.
 
-Tagihan ganda terjadi jika ada dua pembayaran berhasil untuk pesanan yang sama dengan nominal yang sama dalam waktu berdekatan. Tagihan ganda yang terverifikasi dikembalikan penuh ke metode pembayaran asal: saldo e-wallet secara instan, kartu atau rekening bank dalam 1-3 hari kerja.
+## 9. Berapa lama dana dikembalikan ke setiap metode?
 
-Laporkan tagihan ganda melalui chat customer service dan sebutkan pesanan yang terkait. Asisten AI dapat memeriksa pembayaran pesanan Anda, memproses pengembalian untuk tagihan ganda yang terverifikasi, dan mengonfirmasinya di percakapan setelah pengembalian tercatat di sistem. Jika diperlukan pengecekan tambahan, percakapan diteruskan kepada agen customer service beserta riwayatnya, sehingga Anda tidak perlu menjelaskan ulang masalah Anda.
+Dana dari refund, pembatalan, maupun tagihan ganda dikembalikan ke metode pembayaran asal, kecuali refund pesanan COD yang diberikan sebagai saldo akun. Perkiraan waktunya:
 
-Dana yang tertahan karena pembayaran gagal bukan tagihan ganda dan kembali otomatis dalam 1x24 jam.
+- E-wallet: instan, paling lambat 1x24 jam.
+- Saldo akun: instan, paling lambat 1x24 jam.
+- Transfer bank atau virtual account: 1-3 hari kerja ke rekening bank.
+- Kartu kredit atau kartu debit: 3-7 hari kerja, tergantung bank penerbit.
 
-## 9. Waktu Pengembalian Dana
-
-Dana dari refund, pembatalan, maupun tagihan ganda dikembalikan ke metode pembayaran asal, kecuali refund pesanan COD yang diberikan sebagai saldo akun. Perkiraan waktu pengembalian dana menurut metode pembayaran:
-
-- Saldo akun: instan.
-- Saldo e-wallet: instan.
-- Kartu kredit dan kartu debit: 1-3 hari kerja, tergantung bank penerbit.
-- Transfer bank virtual account: 1-3 hari kerja ke rekening bank.
-- Bayar di tempat (COD): refund diberikan sebagai saldo akun secara instan, sedangkan pembatalan pesanan COD tidak memerlukan pengembalian dana.
-
-Setiap pesanan hanya dapat menerima satu refund sesuai Kebijakan Refund. Jika pengembalian dana belum diterima setelah perkiraan waktu untuk metode pembayaran Anda terlewati, hubungi customer service dan sertakan nomor pesanan.
+Hari kerja tidak termasuk Sabtu, Minggu, dan hari libur nasional. Jika dana belum diterima setelah perkiraan waktu tersebut, hubungi customer service dan sertakan nomor pesanan.

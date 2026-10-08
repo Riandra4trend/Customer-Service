@@ -274,7 +274,7 @@ async def extract_pdf(data: bytes, ocr: OCRProvider, on_ocr_page=None) -> Extrac
                 except OCRUnavailable:
                     if not text.strip():
                         warnings.append(f"Page {page_no}: scanned page but OCR is not configured, page skipped")
-                except Exception as exc:  # OCR failure on one page must not kill the document
+                except Exception as exc:  # noqa: BLE001 — OCR failure on one page must not kill the document
                     log.warning("OCR failed on page %s: %s", page_no, exc)
                     warnings.append(f"Page {page_no}: OCR failed ({type(exc).__name__})")
             page.close()

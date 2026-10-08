@@ -2,7 +2,7 @@ import type { ConversationSnapshot } from '../../lib/api/types';
 import { useT } from '../../lib/i18n';
 import type { SocketState } from '../../lib/ws';
 import { useOnlineStatus } from '../../components/conversation';
-import { Avatar, Button, Icon, IconButton } from '../../ui';
+import { Avatar, Button, Icon, IconButton, Menu, type MenuEntry } from '../../ui';
 import styles from './ChatBar.module.css';
 import { chatMessages } from './i18n';
 import { useMediaQuery } from './useMediaQuery';
@@ -24,6 +24,9 @@ export interface ChatBarProps {
 }
 
 type Tone = 'live' | 'pending' | 'down';
+
+/** CSS Modules export camelCase names only (vite.config.ts), so look classes up through a map, never a template. */
+const DOT_CLASS: Record<Tone, string | undefined> = { live: styles.dotLive, pending: styles.dotPending, down: styles.dotDown };
 
 /**
  * Who is answering (the AI, the waiting queue, the agent by first name, or nobody because it is resolved), a live
@@ -110,6 +113,13 @@ export function ChatBar({
   }
   const reference = !ended && conversation?.case_reference ? conversation.case_reference : null;
   const canHandoff = status === 'AI_ACTIVE' && !!conversation;
+  // Phones: one "more" menu holds what does not fit (chat-ux finding 14: "Percakapan baru" was unreachable).
+  const moreItems: MenuEntry[] = [
+    ...(hasContent ? [{ id: 'new', label: t('action.newConversation'), icon: 'chat' as const, onSelect: onNewConversation }] : []),
+    { id: 'history', label: t('action.history'), icon: 'history', onSelect: onHistory },
+    { id: 'orders', label: t('action.orders'), icon: 'bag', onSelect: onOrders },
+    { type: 'link', id: 'orders-page', label: t('action.ordersPage'), icon: 'external', to: '/orders' },
+  ];
 
   return (
     <div className={styles.bar}>
@@ -120,7 +130,7 @@ export function ChatBar({
             {who}
           </h2>
           <p className={styles.line}>
-            <span className={[styles.dot, styles[`dot_${tone}`]].join(' ')} aria-hidden="true" />
+            <span className={[styles.dot, DOT_CLASS[tone]].join(' ')} aria-hidden="true" />
             <span className={styles.lineText}>{line}</span>
             {reference ? (
               <span className={styles.reference}>
@@ -147,8 +157,12 @@ export function ChatBar({
           </>
         ) : (
           <>
-            <IconButton label={t('action.orders')} icon="bag" onClick={onOrders} tooltipPlacement="bottom" />
             <IconButton label={t('action.history')} icon="history" onClick={onHistory} tooltipPlacement="bottom" />
+            <Menu
+              label={t('action.more')}
+              items={moreItems}
+              trigger={(props) => <IconButton {...props} label={t('action.more')} icon="more" tooltip={false} />}
+            />
           </>
         )}
         {canHandoff ? (

@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { formatDateTime, parseApiDate } from '../../../lib/format';
 import { useLang, useT } from '../../../lib/i18n';
@@ -18,7 +18,7 @@ import {
   expandedRowId,
   type Column,
 } from '../../../ui';
-import { normalizeOrderId, sanitizeActionPrefix, useAuditLog } from '../api';
+import { normalizeOrderId, useAuditLog } from '../api';
 import { OpsNav } from '../components/OpsNav';
 import { opsMessages } from '../i18n';
 import { labelFor } from '../labels';
@@ -31,26 +31,27 @@ import {
   AUDIT_RESULTS,
   EMPTY_FILTERS,
   actionLabel,
+  draftKey,
   hasRefinements,
   hasServerFilters,
   parseAuditParams,
+  pendingDrafts,
   refineEntries,
   resultTone,
+  settleDrafts,
   shortId,
+  showValues,
   toAuditParams,
   toAuditQuery,
   type AuditFilters,
+  type DraftField,
+  type Drafts,
 } from './auditModel';
 import { OrderDrawer } from './OrderDrawer';
 import styles from './Audit.module.css';
 
 const DEBOUNCE_MS = 300;
-
-interface Drafts {
-  action: string;
-  order: string;
-  q: string;
-}
+const CLEARED_DRAFTS: Drafts = { action: '', order: '', q: '' };
 
 /** /ops/audit: server filters (action prefix, actor, order, limit) plus refinements over the loaded rows. */
 export function AuditPage() {
@@ -64,29 +65,47 @@ export function AuditPage() {
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const [orderId, setOrderId] = useState<string | null>(null);
 
-  // Text inputs keep a local draft and reach the URL after 300 ms of quiet; URL changes made elsewhere (chips,
-  // "clear", back/forward) reset the drafts during render.
-  const urlDrafts: Drafts = { action: filters.action, order: filters.order, q: filters.q };
-  const urlKey = `${urlDrafts.action}\u0000${urlDrafts.order}\u0000${urlDrafts.q}`;
-  const [drafts, setDrafts] = useState<Drafts>(urlDrafts);
-  const [syncedKey, setSyncedKey] = useState(urlKey);
-  if (syncedKey !== urlKey) {
-    setSyncedKey(urlKey);
-    setDrafts(urlDrafts);
+  // Text inputs show what the person typed (a draft) and reach the URL after 300 ms of quiet. Every URL write goes
+  // through `writeFilters`, which builds on the newest filters asked for: the router applies a navigation in a
+  // transition, so `filters` can lag behind for a moment, and a write based on it could bring back a filter that
+  // was just cleared (typing right after "clear all"). When the URL's text filters change, our own write landing
+  // only settles the drafts it carried (newer typing stays); any other change (back/forward) replaces them.
+  const [drafts, setDrafts] = useState<Drafts>({});
+  const [written, setWritten] = useState<string | null>(null);
+  const urlKey = draftKey(filters);
+  const [seenKey, setSeenKey] = useState(urlKey);
+  if (seenKey !== urlKey) {
+    setSeenKey(urlKey);
+    setDrafts((d) => (urlKey === written ? settleDrafts(d, filters) : {}));
   }
+  const latest = useRef(filters);
+  useEffect(() => {
+    latest.current = filters;
+  }, [filters]);
 
+  const writeFilters = useCallback(
+    (next: AuditFilters) => {
+      latest.current = next;
+      setWritten(draftKey(next));
+      setParams(toAuditParams(next), { replace: true });
+    },
+    [setParams],
+  );
+
+  /** A select, chip or link changed a filter: keep what is being typed elsewhere, show text values at once. */
   const commit = (next: Partial<AuditFilters>) => {
-    setParams(toAuditParams({ ...filters, ...next }), { replace: true });
+    setDrafts((d) => showValues(d, next, filters));
+    writeFilters({ ...latest.current, ...pendingDrafts(drafts, filters), ...next });
   };
 
   useEffect(() => {
-    const cleaned = { action: sanitizeActionPrefix(drafts.action), order: normalizeOrderId(drafts.order), q: drafts.q.trim() };
-    if (cleaned.action === filters.action && cleaned.order === filters.order && cleaned.q === filters.q) return undefined;
-    const id = window.setTimeout(() => {
-      setParams((prev) => toAuditParams({ ...parseAuditParams(prev), ...cleaned }), { replace: true });
-    }, DEBOUNCE_MS);
+    const typed = pendingDrafts(drafts, filters);
+    if (Object.keys(typed).length === 0) return undefined;
+    const id = window.setTimeout(() => writeFilters({ ...latest.current, ...typed }), DEBOUNCE_MS);
     return () => window.clearTimeout(id);
-  }, [drafts, filters.action, filters.order, filters.q, setParams]);
+  }, [drafts, filters, writeFilters]);
+
+  const draftValue = (field: DraftField) => drafts[field] ?? filters[field];
 
   const entries = useMemo(() => query.data?.entries ?? [], [query.data]);
   const rows = useMemo(() => refineEntries(entries, filters), [entries, filters]);
@@ -209,8 +228,10 @@ export function AuditPage() {
     },
   ];
 
+  // Drafts are emptied in the same update, so typing right after the click starts from empty fields.
   const clearAll = () => {
-    setParams(toAuditParams(EMPTY_FILTERS), { replace: true });
+    setDrafts(showValues({}, CLEARED_DRAFTS, filters));
+    writeFilters(EMPTY_FILTERS);
   };
 
   const initialLoading = query.isPending;
@@ -263,7 +284,7 @@ export function AuditPage() {
           <TextField
             label={t('audit.action')}
             hint={t('audit.actionHint')}
-            value={drafts.action}
+            value={draftValue('action')}
             maxLength={60}
             spellCheck={false}
             autoComplete="off"
@@ -280,7 +301,7 @@ export function AuditPage() {
           <TextField
             label={t('audit.orderId')}
             hint={t('audit.orderHint')}
-            value={drafts.order}
+            value={draftValue('order')}
             maxLength={40}
             spellCheck={false}
             autoComplete="off"
@@ -326,7 +347,7 @@ export function AuditPage() {
               hint={t('audit.searchHint')}
               type="search"
               startIcon="search"
-              value={drafts.q}
+              value={draftValue('q')}
               maxLength={80}
               onChange={(e) => setDrafts((d) => ({ ...d, q: e.target.value }))}
               fieldClassName={styles.fieldSearch}

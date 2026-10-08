@@ -7,7 +7,7 @@ import { useCrmLabels } from '../labels';
 import type { Abilities } from '../logic';
 import { useAddNote } from '../mutations';
 import styles from '../Panels.module.css';
-import { CaseStatusBadge, Field, Fields, Notice, PriorityBadge, Section, SlaCountdown } from '../shared';
+import { CaseStatusBadge, CsatScore, Field, Fields, Notice, PriorityBadge, Section, SlaCountdown, VerticalBadge } from '../shared';
 import type { CaseNote, ConversationDetail, CrmCase } from '../types';
 
 export type CaseAction = 'resolve' | 'reject' | 'escalate' | 'assign' | 'return';
@@ -20,18 +20,22 @@ interface CasePanelProps {
   onOpenOrder: (orderId: string) => void;
   /** Shown after this agent escalated their own case (it went back to the supervisor queue). */
   handedBack: boolean;
+  /** Service of the case's order (null while unknown). */
+  vertical?: 'MARKET' | 'FOOD' | null;
 }
 
 /** Case facts, the AI summary (customer claim vs verified facts), risk context, case actions and notes. */
-export function CasePanel({ detail, abilities, agentName, onAction, onOpenOrder, handedBack }: CasePanelProps) {
+export function CasePanel({ detail, abilities, agentName, onAction, onOpenOrder, handedBack, vertical }: CasePanelProps) {
   const t = useT(crmMessages);
   const labels = useLabels();
   const crm = useCrmLabels();
   const c = detail.case;
+  const csat = detail.conversation.csat ?? null;
   if (!c) {
     return (
       <div className={styles.panelScroll}>
         <EmptyState compact icon="ticket" title={t('case.none.title')} body={t('case.none.body')} headingLevel={2} />
+        {csat ? <CsatSection csat={csat} /> : null}
       </div>
     );
   }
@@ -84,9 +88,12 @@ export function CasePanel({ detail, abilities, agentName, onAction, onOpenOrder,
           <Field label={t('case.assignee')}>{c.assigned_agent_id ? agentName(c.assigned_agent_id) : t('case.unassigned')}</Field>
           <Field label={t('case.order')}>
             {c.order_id ? (
-              <button type="button" className={styles.linkButton} onClick={() => onOpenOrder(c.order_id ?? '')}>
-                <span className="mono">{c.order_id}</span>
-              </button>
+              <span className={styles.orderField}>
+                <button type="button" className={styles.linkButton} onClick={() => onOpenOrder(c.order_id ?? '')}>
+                  <span className="mono">{c.order_id}</span>
+                </button>
+                {vertical ? <VerticalBadge vertical={vertical} compact /> : null}
+              </span>
             ) : (
               '-'
             )}
@@ -129,12 +136,28 @@ export function CasePanel({ detail, abilities, agentName, onAction, onOpenOrder,
         </Section>
       ) : null}
 
+      {csat ? <CsatSection csat={csat} /> : null}
+
       <CaseSummaryView summary={c.ai_summary} />
 
       {'risk_context' in c ? <RiskView risk={c.risk_context ?? null} /> : null}
 
       <NotesSection caseData={c} notes={detail.notes} conversationId={detail.conversation.id} canAdd={abilities.addNote} />
     </div>
+  );
+}
+
+/** The customer's rating after the conversation was resolved (POST /api/chat/csat). */
+function CsatSection({ csat }: { csat: NonNullable<ConversationDetail['conversation']['csat']> }) {
+  const t = useT(crmMessages);
+  return (
+    <Section title={t('csat.title')}>
+      <div className={styles.csatBlock}>
+        <CsatScore score={csat.score} />
+        <Timestamp value={csat.at} mode="datetime" className={styles.subtle} />
+      </div>
+      {csat.comment ? <blockquote className={styles.csatQuote}>{csat.comment}</blockquote> : <p className={styles.empty}>{t('csat.noComment')}</p>}
+    </Section>
   );
 }
 

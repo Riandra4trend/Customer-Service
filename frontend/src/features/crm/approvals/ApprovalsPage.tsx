@@ -4,22 +4,60 @@ import { Link } from 'react-router';
 import { apiFetch, describeError, isApiError } from '../../../lib/api';
 import { useAuth } from '../../../lib/auth';
 import { formatRupiah } from '../../../lib/format';
-import { useLang, useT } from '../../../lib/i18n';
+import { useLabels, useLang, useT } from '../../../lib/i18n';
 import { Button, ConfirmDialog, DataTable, EmptyState, ErrorState, Money, PageHeader, Timestamp, Tooltip, toast, type Column } from '../../../ui';
-import { crmKeys, postAction, useAgents, usePendingRefunds } from '../api';
+import { crmKeys, postAction, useAgents, useOrderDetail, usePendingRefunds } from '../api';
 import { crmMessages } from '../i18n';
 import { useCrmLabels } from '../labels';
+import { verticalOf } from '../logic';
 import { OrderDrawer } from '../OrderDrawer';
 import { SectionNav } from '../queue/SectionNav';
-import { Notice } from '../shared';
+import { Notice, VerticalBadge } from '../shared';
 import { APPROVAL_LIMIT } from '../tools/ToolDialogs';
 import type { CustomerProfile, PendingRefund, RefundActionResult } from '../types';
 import styles from './Approvals.module.css';
+
+/** Order id, service and the claimed lines of a pending refund (the order detail is cached and shared). */
+function OrderCell({ refund, onOpen }: { refund: PendingRefund; onOpen: (orderId: string) => void }) {
+  const t = useT(crmMessages);
+  const order = useOrderDetail(refund.order_id);
+  const vertical = order.data ? verticalOf(order.data.vertical) : null;
+  const lines = refund.items ?? [];
+  return (
+    <div className={styles.stack}>
+      <span className={styles.inline}>
+        <button type="button" className={styles.linkButton} onClick={() => onOpen(refund.order_id)}>
+          <span className="mono">{refund.order_id}</span>
+        </button>
+        {vertical ? <VerticalBadge vertical={vertical} compact /> : null}
+      </span>
+      {order.data?.merchant ? <span className={styles.muted}>{order.data.merchant.name}</span> : null}
+      {lines.length > 0 ? (
+        <span className={styles.lines}>{lines.map((i) => t('order.lineQty', { qty: i.quantity, name: i.name })).join(', ')}</span>
+      ) : (
+        <span className={styles.muted}>{t('approvals.wholeOrder')}</span>
+      )}
+    </div>
+  );
+}
+
+/** Reason in the order's wording (FOOD: "Salah menu") plus the policy version that priced it. */
+function ReasonCell({ refund }: { refund: PendingRefund }) {
+  const labels = useLabels();
+  const order = useOrderDetail(refund.order_id);
+  return (
+    <div className={styles.stack}>
+      <span>{labels.refundReason(refund.reason_code, order.data?.vertical)}</span>
+      {refund.policy_version ? <span className={styles.muted}>{refund.policy_version}</span> : null}
+    </div>
+  );
+}
 
 /** /crm/approvals (refund:approve): refunds above the agent limit, approved through the approve_refund tool. */
 export function ApprovalsPage() {
   const t = useT(crmMessages);
   const crm = useCrmLabels();
+  const labels = useLabels();
   const { lang } = useLang();
   const { user } = useAuth();
   const queryClient = useQueryClient();
@@ -32,10 +70,10 @@ export function ApprovalsPage() {
   const rows = pending.data ?? [];
   const total = rows.reduce((sum, r) => sum + r.amount, 0);
 
-  const requester = (id: string | null) => {
-    if (!id) return t('approvals.noRequester');
-    if (id === user?.id) return t('approvals.you');
-    return agents.data?.find((a) => a.id === id)?.name ?? t('approvals.unknownRequester');
+  const requester = (r: PendingRefund) => {
+    if (!r.requested_by) return r.requested_by_type ? crm.requester(r.requested_by_type) : t('approvals.noRequester');
+    if (r.requested_by === user?.id) return t('approvals.you');
+    return agents.data?.find((a) => a.id === r.requested_by)?.name ?? t('approvals.unknownRequester');
   };
 
   const approve = async (refund: PendingRefund) => {
@@ -72,45 +110,59 @@ export function ApprovalsPage() {
 
   const columns: Column<PendingRefund>[] = [
     {
-      id: 'created',
-      header: t('approvals.col.created'),
-      cell: (r) => <Timestamp value={r.created_at} />,
-      sortValue: (r) => r.created_at,
-      nowrap: true,
+      id: 'customer',
+      header: t('approvals.col.customer'),
+      rowHeader: true,
+      cell: (r) => (
+        <div className={styles.stack}>
+          <span className={styles.name}>{r.customer_name ?? r.customer_id}</span>
+          {r.customer_name ? <span className={`mono ${styles.muted}`}>{r.customer_id}</span> : null}
+        </div>
+      ),
+      sortValue: (r) => r.customer_name ?? r.customer_id,
     },
     {
       id: 'order',
       header: t('approvals.col.order'),
-      rowHeader: true,
-      cell: (r) => (
-        <button type="button" className={styles.linkButton} onClick={() => setOrderDrawer(r.order_id)}>
-          <span className="mono">{r.order_id}</span>
-        </button>
-      ),
-    },
-    {
-      id: 'customer',
-      header: t('approvals.col.customer'),
-      cell: (r) => <span className="mono">{r.customer_id}</span>,
+      cell: (r) => <OrderCell refund={r} onOpen={setOrderDrawer} />,
     },
     {
       id: 'amount',
       header: t('approvals.col.amount'),
       align: 'end',
-      cell: (r) => <Money amount={r.amount} />,
+      cell: (r) => (
+        <div className={styles.stackEnd}>
+          <Money amount={r.amount} className={styles.amount} />
+          {r.method ? <span className={styles.muted}>{labels.refundMethod(r.method)}</span> : null}
+        </div>
+      ),
       sortValue: (r) => r.amount,
     },
-    { id: 'reason', header: t('approvals.col.reason'), cell: (r) => crm.refundReason(r.reason_code) },
-    { id: 'requested', header: t('approvals.col.requestedBy'), cell: (r) => requester(r.requested_by) },
+    { id: 'reason', header: t('approvals.col.reason'), cell: (r) => <ReasonCell refund={r} /> },
+    {
+      id: 'requested',
+      header: t('approvals.col.requested'),
+      cell: (r) => (
+        <div className={styles.stack}>
+          <span>{requester(r)}</span>
+          <Timestamp value={r.created_at} className={styles.muted} />
+        </div>
+      ),
+      sortValue: (r) => r.created_at,
+    },
     {
       id: 'conversation',
       header: t('approvals.col.conversation'),
-      cell: (r) =>
-        r.conversation_id ? (
-          <Link to={`/crm/c/${r.conversation_id}`}>{t('approvals.open')}</Link>
-        ) : (
-          <span className={styles.muted}>{t('approvals.noConversation')}</span>
-        ),
+      cell: (r) => (
+        <div className={styles.stack}>
+          {r.case_reference ? <span className="mono">{r.case_reference}</span> : null}
+          {r.conversation_id ? (
+            <Link to={`/crm/c/${r.conversation_id}`}>{t('approvals.open')}</Link>
+          ) : (
+            <span className={styles.muted}>{t('approvals.noConversation')}</span>
+          )}
+        </div>
+      ),
     },
     {
       id: 'decision',
@@ -126,7 +178,7 @@ export function ApprovalsPage() {
             variant="primary"
             icon="check"
             aria-disabled={reason ? true : undefined}
-            aria-label={t('approvals.approveAria', { id: r.refund_id, amount: formatRupiah(r.amount) })}
+            aria-label={t('approvals.approveAria', { id: r.refund_id, amount: formatRupiah(r.amount), name: r.customer_name ?? r.customer_id })}
             onClick={() => {
               if (reason) return;
               setConfirmError(null);
@@ -145,18 +197,21 @@ export function ApprovalsPage() {
   return (
     <div>
       <PageHeader
-        title={t('approvals.title')}
-        description={t('approvals.description')}
+        title={t('queue.title')}
+        documentTitle={t('approvals.title')}
         meta={
-          pending.data ? (
-            <span className={rows.length ? styles.countAttention : styles.countCalm}>
-              {t('approvals.count', { count: rows.length })}
-              {rows.length ? ` · ${t('approvals.total', { amount: formatRupiah(total) })}` : ''}
+          pending.data && rows.length > 0 ? (
+            <span className={styles.countAttention}>
+              {t('approvals.count', { count: rows.length })} · {t('approvals.total', { amount: formatRupiah(total) })}
             </span>
           ) : null
         }
       />
       <SectionNav />
+      <div className={styles.intro}>
+        <h2 className={styles.heading}>{t('approvals.title')}</h2>
+        <p className={styles.muted}>{t('approvals.description')}</p>
+      </div>
       {pending.isError && !pending.data ? (
         <ErrorState error={pending.error} title={t('approvals.error')} onRetry={() => void pending.refetch()} retrying={pending.isFetching} />
       ) : (
@@ -180,7 +235,11 @@ export function ApprovalsPage() {
         onClose={() => setConfirming(null)}
         onConfirm={() => (confirming ? approve(confirming) : undefined)}
         title={t('approvals.confirmTitle', { amount: formatRupiah(confirming?.amount ?? 0) })}
-        description={confirming ? t('approvals.confirmBody', { id: confirming.refund_id, order: confirming.order_id }) : undefined}
+        description={
+          confirming
+            ? t('approvals.confirmBody', { id: confirming.refund_id, order: confirming.order_id, name: confirming.customer_name ?? confirming.customer_id })
+            : undefined
+        }
         confirmLabel={t('approvals.approve')}
         error={confirmError ?? undefined}
       >

@@ -13,6 +13,9 @@ const AXIS_BAND = 28;
 const MARGIN = { top: 12, right: 8, left: 36 };
 const MAX_BAR = 24;
 
+/** Tooltip anchoring near the plot edges (CSS Modules export camelCase names only: `.tip-start` is `tipStart`). */
+const TIP_ALIGN_CLASS = { start: styles.tipStart, center: styles.tipCenter, end: styles.tipEnd } as const;
+
 /** "13.21" for hourly slots, "27 Sep" for daily ones (always WIB). */
 export function slotLabel(t: number, hours: number, lang: Lang): string {
   if (bucketMs(hours) < 86_400_000) return formatTime(t, lang);
@@ -118,7 +121,7 @@ export function SeriesChart({ slots, hours, windowLabel, title, headingLevel = 3
   };
 
   const tipLeft = current && active !== null ? MARGIN.left + band * active + band / 2 : 0;
-  const tipAlign = tipLeft < 120 ? 'start' : tipLeft > width - 120 ? 'end' : 'center';
+  const tipAlign: keyof typeof TIP_ALIGN_CLASS = tipLeft < 120 ? 'start' : tipLeft > width - 120 ? 'end' : 'center';
 
   return (
     <figure className={styles.figure}>
@@ -245,7 +248,7 @@ export function SeriesChart({ slots, hours, windowLabel, title, headingLevel = 3
           />
           {current ? (
             <div
-              className={cx(styles.tooltip, styles[`tip-${tipAlign}`])}
+              className={cx(styles.tooltip, TIP_ALIGN_CLASS[tipAlign])}
               style={{ left: tipLeft, top: Math.max(0, y(current.turns) - 8) }}
               aria-hidden="true"
             >

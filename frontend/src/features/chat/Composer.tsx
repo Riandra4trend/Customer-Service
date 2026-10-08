@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useEffect,
   useId,
   useImperativeHandle,
   useLayoutEffect,
@@ -56,9 +57,24 @@ export function Composer({ conversationId, placeholder, sending, photoRequested,
   const counterId = useId();
   const hintId = useId();
 
+  // An empty textarea is as tall as its placeholder, so a new placeholder ("Balas untuk membuka lagi..." becoming
+  // "Tulis pesan...") needs a new height too, and so does a new width (rotation, a resized window).
   useLayoutEffect(() => {
     if (textareaRef.current) autoGrow(textareaRef.current, MIN_ROWS, MAX_ROWS);
-  }, [text]);
+  }, [text, placeholder]);
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    let width = el.getBoundingClientRect().width;
+    const observer = new ResizeObserver(() => {
+      const next = el.getBoundingClientRect().width;
+      if (next === width) return;
+      width = next;
+      autoGrow(el, MIN_ROWS, MAX_ROWS);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   const openPhotoPicker = useCallback(() => fileRef.current?.click(), []);
   useImperativeHandle(
