@@ -246,7 +246,7 @@ _RULES: list[tuple[Intent, list[str]]] = [
          r"(?:saldo|dana|uang)\w*\b.{0,15}\b(?:ke|ter|di)potong\w*\b.{0,40}\b(?:gagal|failed|error)"),
         r"(?:deducted|charged|debited)\b.{0,40}\b(?:failed|unsuccessful|didn't go through|did not go through)"]),
     (Intent.REFUND_STATUS, [
-        (r"(?:status|kapan|when|sudah|udah|belum|blm|has|have|did|is)\b.{0,30}\brefund\w*\b.{0,30}"
+        (r"(?:status|kapan|when|sudah|udah|belum|blm|has|have|did|is)\b.{0,30}\brefund\w*\b.{0,50}"
         r"\b(?:masuk|cair|diproses|sampai|arrive|status|gone through|processed|kembali|balik|done|completed)"),
         r"\brefund\w*\b.{0,40}\b(?:sudah|udah|belum|blm)\b.{0,15}\b(?:diproses|masuk|cair|sampai|kembali|diterima)",
         r"\brefund\w*\b.{0,25}\bkapan\b", r"status (?:refund|pengembalian dana)", r"where(?:'s| is) my refund",
