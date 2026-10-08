@@ -9,9 +9,9 @@ from google.genai import types
 from app.llm.base import ChatMessage, LLMError, LLMResponse, LLMTimeout, ToolResultMessage, ToolSpec, Usage
 from app.llm.gemini import GeminiProvider
 from app.llm.usage import start_tracking, stop_tracking
-from app.models import AgentRun, Refund
+from app.models import AgentRun, Case, Refund
 
-from .conftest import db_rows, reply_of, tool_call
+from .conftest import BUDI, db_rows, reply_of, tool_call
 
 
 def _resp(parts: list[types.Part], prompt=120, out=30, thoughts=10, finish="STOP") -> types.GenerateContentResponse:
@@ -80,7 +80,11 @@ async def test_function_calls_parsed_thoughts_skipped_usage_tracked(gemini):
     assert tracker.calls == 1 and tracker.input_tokens == 120 and tracker.est_cost_usd > 0
     cfg = fake.last["config"]
     assert cfg.automatic_function_calling.disable is True  # we execute tools ourselves
-    assert cfg.tool_config.function_calling_config.allowed_function_names == ["get_order_status"]
+    # mode AUTO without a name list: the live API rejects allowed_function_names unless the mode is ANY; the
+    # declared tools are the allow-list and the runtime refuses anything else
+    fcc = cfg.tool_config.function_calling_config
+    assert fcc.mode == types.FunctionCallingConfigMode.AUTO and fcc.allowed_function_names is None
+    assert [d.name for t in cfg.tools for d in t.function_declarations] == ["get_order_status"]
     assert cfg.system_instruction == "sys"
 
 
@@ -154,39 +158,51 @@ def understood(intent: str, **extra):
 
 
 async def test_e2e_scenario_with_gemini(api, llm):
-    """Spec §55 with Gemini: intent + secondary intent, verified refund, Gemini explains the confirmed outcome."""
-    llm.on("understand", understood("ORDER_NOT_RECEIVED", secondary_intents=["REFUND_REQUEST"], order_id="ORD-10003",
-                                    search_query="pesanan tidak diterima refund"))
+    """Gemini understands, the policy engine decides and refunds, Gemini only explains the verified outcome."""
+    llm.on("understand", understood("MISSING_ITEM", secondary_intents=["REFUND_REQUEST"], order_id="ORD-10002",
+                                    items_affected=["Kaus Kaki Sport isi 3"], search_query="barang kurang refund"))
+    prompts: list[str] = []
 
     def respond(system, messages):
-        prompt = messages[0].text
-        assert "VERIFIED: refund" in prompt and "SUCCEEDED" in prompt  # model only sees verified outcome
-        return "Refund sebesar Rp45.000 sudah berhasil diproses ke metode pembayaran asal Anda [S1]."
+        prompts.append(messages[0].text)
+        return "Refund sebesar Rp35.000 sudah berhasil diproses ke dompet digital Anda [S1]."
 
     llm.on("respond", respond)
-    s = await api.session("budi@example.com")
-    r = reply_of(await api.say("budi@example.com", s["conversation"]["id"], "Pesanan saya belum datang dan saya mau refund."))
-    assert r["content"].startswith("Refund sebesar Rp45.000 sudah berhasil diproses")
-    assert r["citations"] and r["citations"][0]["ref"] == "S1"
-    assert (await db_rows(Refund, Refund.order_id == "ORD-10003"))[0].status == "COMPLETED"
+    s = await api.session(BUDI)
+    r = reply_of(await api.say(BUDI, s["conversation"]["id"], "kaus kakinya ga ada di paket, minta refund dong"))
+    assert r["content"].startswith("Refund sebesar Rp35.000 sudah berhasil diproses")
+    assert prompts and "VERIFIED" in prompts[0] and "SUCCEEDED" in prompts[0]  # model only sees verified outcome
+    refund = (await db_rows(Refund, Refund.order_id == "ORD-10002"))[0]
+    assert refund.status == "COMPLETED" and refund.amount == 35_000
     run = (await db_rows(AgentRun, AgentRun.conversation_id == s["conversation"]["id"]))[0]
-    assert run.llm_provider == "gemini" and not run.used_fallback and run.intent == "ORDER_NOT_RECEIVED"
+    assert run.llm_provider == "gemini" and not run.used_fallback and run.intent == "MISSING_ITEM"
+
+
+async def test_gemini_cannot_skip_the_not_received_confirmation(api, llm):
+    """Even when Gemini is sure, a typed 'not received' on a delivered order is confirmed before money moves."""
+    llm.on("understand", understood("ORDER_NOT_RECEIVED", order_id="ORD-10003"))
+    llm.on("respond", "Baik, mohon konfirmasi dulu ya.")
+    s = await api.session(BUDI)
+    r = reply_of(await api.say(BUDI, s["conversation"]["id"], "Paket ORD-10003 tidak saya terima"))
+    assert any(a["action"]["type"] == "confirm" for a in r["suggested_actions"])
+    assert not await db_rows(Refund, Refund.order_id == "ORD-10003")
 
 
 async def test_agent_loop_uses_tools_then_answers(api, llm):
     llm.on("understand", understood("OTHER"))
     steps = iter([
         [tool_call("list_recent_orders", limit=3)],
-        [tool_call("get_delivery_tracking", order_id="ORD-10001")],
-        LLMResponse(text="Kurir Joko sedang mengantar pesanan ORD-10001 Anda.", tool_calls=[], usage=Usage(),
+        [tool_call("get_delivery_tracking", order_id="ORD-11001")],
+        LLMResponse(text="Driver Joko sedang mengantar pesanan ORD-11001 Anda.", tool_calls=[], usage=Usage(),
                     model="x"),
     ])
     llm.on("agent_loop", lambda **_: next(steps))
-    s = await api.session("budi@example.com")
-    r = reply_of(await api.say("budi@example.com", s["conversation"]["id"], "kurirnya siapa ya?"))
-    assert r["content"] == "Kurir Joko sedang mengantar pesanan ORD-10001 Anda."
+    s = await api.session(BUDI)
+    r = reply_of(await api.say(BUDI, s["conversation"]["id"], "pesanan yang tadi gimana ya?"))
+    assert r["content"] == "Driver Joko sedang mengantar pesanan ORD-11001 Anda."
     tool_results = [m for c in llm.calls if c["purpose"] == "agent_loop" for m in c["messages"] if m.role == "tool"]
-    assert tool_results[-1].tool_results[0].result["result"]["courier"]["name"] == "Joko"
+    tracking = tool_results[-1].tool_results[0].result["result"]
+    assert tracking["driver"]["name"].startswith("Joko") and "phone" not in str(tracking["driver"])
 
 
 async def test_agent_loop_handoff_request_escalates(api, llm):
@@ -194,7 +210,8 @@ async def test_agent_loop_handoff_request_escalates(api, llm):
     steps = iter([[tool_call("handoff_to_human", reason="policy_conflict", priority="high", queue="complaints")],
                   LLMResponse(text="Baik, saya teruskan ke tim kami.", tool_calls=[], usage=Usage(), model="x")])
     llm.on("agent_loop", lambda **_: next(steps))
-    s = await api.session("budi@example.com")
-    res = await api.say("budi@example.com", s["conversation"]["id"], "Restoran ini selalu curang takarannya")
+    s = await api.session(BUDI)
+    res = await api.say(BUDI, s["conversation"]["id"], "Toko ini selalu curang takarannya")
     assert res["conversation"]["status"] == "WAITING_FOR_AGENT"
-    assert "meneruskan kasus ini" in reply_of(res)["content"]
+    case = (await db_rows(Case, Case.conversation_id == s["conversation"]["id"]))[0]
+    assert case.queue == "complaints" and case.priority == "high" and case.reference in reply_of(res)["content"]

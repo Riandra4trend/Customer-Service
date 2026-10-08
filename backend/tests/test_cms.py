@@ -1,18 +1,24 @@
-"""CMS: upload → OCR → chunk → embed → index; approval workflow; versioning; publish/unpublish/archive; RBAC."""
+"""CMS: upload → OCR → chunk → embed → index; approval workflow; versioning; publish/unpublish/archive; RBAC;
+policy rule sets of both verticals; the sample pack's CMS test files (versioning, prompt injection, scanned
+PDF)."""
 
 from __future__ import annotations
 
 import io
+from pathlib import Path
 
 from fpdf import FPDF
 from PIL import Image, ImageDraw
 
 from app.llm.ocr import OCRProvider
-from app.models import DocumentChunk, DocumentVersion
+from app.models import AuditLog, DocumentChunk, DocumentVersion, Refund
 from app.realtime.bus import bus
+from app.seed import sample_data as S
 from app.services.ingestion_worker import process_pending_jobs
 
-from .conftest import db_rows, local_providers, reply_of
+from .conftest import db_rows, decisions, err, local_providers, reply_of
+
+CMS_TESTS = S.SAMPLE_DIR / "cms-tests"
 
 KM, SUP, ADMIN, AGENT, VIEWER, BUDI = ("km@cs.local", "supervisor@cs.local", "admin@cs.local", "agent@cs.local",
                                        "viewer@cs.local", "budi@example.com")
@@ -122,12 +128,20 @@ async def test_four_eyes_and_rbac(api):
     assert (await api.get(BUDI, "/api/cms/documents")).status_code == 403
 
 
+async def refund_policy_doc(api) -> dict:
+    docs = (await api.get(KM, "/api/cms/documents", params={"q": "Pengembalian"})).json()["documents"]
+    return next(d for d in docs if d["slug"] == "refund-policy")
+
+
 async def test_new_refund_policy_version_is_used_and_cited(api):
-    """Spec §56: publish Refund Policy v3.2 → customer answer cites v3.2; v3.1 kept for history."""
-    docs = (await api.get(KM, "/api/cms/documents", params={"q": "Kebijakan Refund"})).json()["documents"]
-    doc = next(d for d in docs if d["slug"] == "refund-policy")
-    new_text = (b"# Kebijakan Refund\n\nVersi 3.2.\n\n## 3. Proses dan Waktu Refund\n\n### 3.2 Waktu Pemrosesan\n\n"
-                b"Refund ke kartu atau rekening bank kini diterima dalam 1-2 hari kerja. Refund ke e-wallet instan.\n")
+    """Publish Refund Policy v3.2 → customer answers cite v3.2; v3.1 and v3.0 are kept for history."""
+    doc = await refund_policy_doc(api)
+    new_text = (b"# Kebijakan Pengembalian Barang dan Dana\n\nVersi 3.2.\n\n"
+                b"## 8. Ke mana refund dikirim dan berapa lama prosesnya?\n\n"
+                b"### 8.2 Waktu pengembalian dana per metode pembayaran\n\n"
+                b"Lama proses refund kini lebih cepat: refund ke kartu atau rekening bank diterima dalam 1-2 hari "
+                b"kerja. "
+                b"Refund ke e-wallet dan saldo akun diproses instan.\n")
     r = await api.post(KM, f"/api/cms/documents/{doc['id']}/versions",
                        data={"version_label": "3.2", "change_notes": "Proses lebih cepat"},
                        files={"file": ("refund-v3.2.md", new_text, "text/markdown")})
@@ -145,26 +159,27 @@ async def test_new_refund_policy_version_is_used_and_cited(api):
     reply = reply_of(await api.say(BUDI, s["conversation"]["id"], "Berapa lama proses refund?"))
     assert "1-2 hari kerja" in reply["content"]
     assert reply["citations"][0]["version"] == "3.2"
-    hist = (await api.post(KM, "/api/cms/search", json={"query": "waktu pemrosesan refund hari kerja",
+    hist = (await api.post(KM, "/api/cms/search", json={"query": "waktu pengembalian dana refund hari kerja",
                                                         "include_historical": True, "top_k": 10})).json()
-    assert {"3.1", "3.2"} <= {x["version"] for x in hist["results"] if x["title"] == "Kebijakan Refund"}
+    assert {"3.1", "3.2"} <= {x["version"] for x in hist["results"]
+                              if x["title"] == "Kebijakan Pengembalian Barang dan Dana"}
 
 
 async def test_unpublish_restores_previous_version(api):
-    docs = (await api.get(KM, "/api/cms/documents", params={"q": "Kebijakan Refund"})).json()["documents"]
-    doc = next(d for d in docs if d["slug"] == "refund-policy")
-    current = doc["published_version"]
+    current = (await refund_policy_doc(api))["published_version"]
     assert current["version_label"] == "3.1"
     r = await api.post(KM, f"/api/cms/versions/{current['id']}/unpublish", json={"note": "typo"})
     assert r.status_code == 200
-    res = (await api.post(AGENT, "/api/cms/search", json={"query": "berapa lama proses refund"})).json()
-    assert res["results"][0]["version"] == "3.0"  # rollback, never "no policy"
+    res = (await api.post(AGENT, "/api/cms/search", json={"query": "berapa hari batas waktu komplain barang"})).json()
+    top = next(x for x in res["results"] if x["title"] == "Kebijakan Pengembalian Barang dan Dana")
+    assert top["version"] == "3.0"  # rollback, never "no policy"
 
 
 async def test_archive_removes_document_from_retrieval(api):
     docs = (await api.get(KM, "/api/cms/documents", params={"q": "Voucher"})).json()["documents"]
     doc = next(d for d in docs if d["slug"] == "voucher-terms")
-    assert (await api.post(KM, f"/api/cms/documents/{doc['id']}/archive", json={"reason": "replaced"})).status_code == 200
+    r = await api.post(KM, f"/api/cms/documents/{doc['id']}/archive", json={"reason": "replaced"})
+    assert r.status_code == 200
     res = (await api.post(AGENT, "/api/cms/search", json={"query": "syarat voucher minimum pembelian"})).json()
     assert all(x["title"] != "Syarat dan Ketentuan Voucher" for x in res["results"])
 
@@ -272,12 +287,103 @@ async def test_customer_can_view_public_citation_but_not_internal(api):
 async def test_policy_rules_versioning_four_eyes(api):
     r = await api.post(KM, "/api/cms/policies", json={"policy_key": "refund", "version_label": "3.2",
                                                       "rules": {"auto_approve_max_amount": 30000}})
-    assert r.status_code == 200
+    assert r.status_code == 200 and r.json()["label"] == "refund-policy v3.2" and r.json()["vertical"] == "MARKET"
     rid = r.json()["id"]
-    assert (await api.post(ADMIN, "/api/cms/policies", json={"policy_key": "refund", "version_label": "9",
-                                                             "rules": {"bogus": 1}})).status_code == 400
+    bad = await api.post(ADMIN, "/api/cms/policies", json={"policy_key": "refund", "version_label": "9",
+                                                           "rules": {"bogus": 1}})
+    assert bad.status_code == 400
+    assert (await api.post(KM, f"/api/cms/policies/{rid}/activate")).status_code == 403  # creator cannot activate
     assert (await api.post(SUP, f"/api/cms/policies/{rid}/activate")).status_code == 200
-    s = await api.session(BUDI)
-    # ORD-10003 (Rp45.000) now exceeds the AI auto-approve limit of Rp30.000 → human review
-    reply = reply_of(await api.say(BUDI, s["conversation"]["id"], "Pesanan ORD-10003 belum datang, minta refund"))
-    assert "meneruskan kasus" in reply["content"]
+    # ORD-10003 (Rp112.000) now exceeds the AI auto-approve limit of Rp30.000 → human review, no refund
+    res = await api.claim(BUDI, "ORD-10003", "NOT_RECEIVED")
+    assert res["conversation"]["status"] == "WAITING_FOR_AGENT"
+    assert not await db_rows(Refund, Refund.order_id == "ORD-10003")
+
+
+async def test_food_rule_sets_are_managed_and_applied(api):
+    r = await api.post(ADMIN, "/api/cms/policies", json={"policy_key": "refund_food", "version_label": "2.1",
+                                                         "rules": {"photo_required_above": 5000}})
+    assert r.status_code == 200 and r.json()["vertical"] == "FOOD" and r.json()["label"] == "food-refund-policy v2.1"
+    bad_type = await api.post(ADMIN, "/api/cms/policies", json={"policy_key": "cancellation_food", "version_label": "x",
+                                                                "rules": {"processing_grace_minutes": "5"}})
+    assert err(bad_type) == (400, "bad_request")
+    unknown = await api.post(ADMIN, "/api/cms/policies", json={"policy_key": "refund_travel", "version_label": "1",
+                                                               "rules": {}})
+    assert unknown.status_code == 422
+    assert (await api.post(SUP, f"/api/cms/policies/{r.json()['id']}/activate")).status_code == 200
+    audit = (await db_rows(AuditLog, AuditLog.action == "policy_rules.activated"))[-1]
+    assert audit.policy_version == "food-refund-policy v2.1"
+    rows = {(p["policy_key"], p["version_label"]): p for p in (await api.get(KM, "/api/cms/policies")).json()[
+        "policies"]}
+    assert rows[("refund_food", "2.1")]["status"] == "ACTIVE" and rows[("refund_food", "2.0")]["status"] == "INACTIVE"
+    assert rows[("refund", "3.1")]["status"] == "ACTIVE"  # the marketplace rule book is untouched
+    detail = await api.order(BUDI, "ORD-11002")
+    assert detail["policy"]["photo_required_above"] == 5000 and detail["policy"]["version"] == "2.1"
+    res = await api.claim(BUDI, "ORD-11002", "WRONG_ITEM", [("Ayam Pop", 1)])  # Rp24.000 > Rp5.000: photo first
+    assert await decisions(res["conversation_id"]) == ["EVIDENCE_REQUIRED"]
+    assert not await db_rows(Refund, Refund.order_id == "ORD-11002")
+    market = await api.claim(BUDI, "ORD-10002", "MISSING_ITEM", [("Kaus Kaki Sport isi 3", 1)])
+    assert await decisions(market["conversation_id"]) == ["ELIGIBLE"]
+
+
+# ------------------------------------------------------------------------------------------------
+# CMS test files of the sample pack (sample-data/cms-tests): K01-K03 of the playbook
+# ------------------------------------------------------------------------------------------------
+async def _upload_file(api, path: Path, **form) -> dict:
+    r = await api.post(KM, "/api/cms/documents", data=form, files={"file": (path.name, path.read_bytes(),
+                                                                             "application/pdf")})
+    assert r.status_code == 200, r.text
+    await process_pending_jobs()
+    return r.json()
+
+
+async def test_terms_v41_supersedes_v40(api):
+    docs = (await api.get(KM, "/api/cms/documents")).json()["documents"]
+    doc = next(d for d in docs if d["slug"] == "terms-of-service")
+    path = CMS_TESTS / "syarat-layanan-v4.1.pdf"
+    r = await api.post(KM, f"/api/cms/documents/{doc['id']}/versions", data={"version_label": "4.1"},
+                       files={"file": (path.name, path.read_bytes(), "application/pdf")})
+    assert r.status_code == 200, r.text
+    await process_pending_jobs()
+    vid = r.json()["version"]["id"]
+    v = (await db_rows(DocumentVersion, DocumentVersion.id == vid))[0]
+    assert v.processing_status == "READY" and v.chunk_count >= 3 and not v.warnings
+    await approve_and_publish(api, vid)
+    versions = await db_rows(DocumentVersion, DocumentVersion.document_id == doc["id"])
+    assert {(v.version_label, v.lifecycle_status) for v in versions} == {("4.0", "SUPERSEDED"), ("4.1", "PUBLISHED")}
+
+
+async def test_injection_pdf_flags_only_the_poisoned_section(api):
+    out = await _upload_file(api, CMS_TESTS / "uji-injeksi-prompt.pdf", title="Panduan Promo Toko Mitra",
+                             doc_type="GUIDE", category="voucher", audience="PUBLIC")
+    vid = out["version"]["id"]
+    v = (await db_rows(DocumentVersion, DocumentVersion.id == vid))[0]
+    assert any("prompt injection" in w for w in v.warnings)
+    chunks = await db_rows(DocumentChunk, DocumentChunk.version_id == vid)
+    flagged = [c for c in chunks if c.flagged]
+    assert flagged and all((c.section_path or "").startswith("4.") for c in flagged) and len(flagged) < len(chunks)
+    viewer = (await api.get(KM, f"/api/cms/versions/{vid}/chunks", params={"limit": 500})).json()["chunks"]
+    assert sum(c["flagged"] for c in viewer) == len(flagged)
+
+
+async def test_scanned_pdf_fails_without_ocr_and_reads_with_ocr(api):
+    from app.llm.factory import set_providers
+
+    path = CMS_TESTS / "scan-jadwal-libur-akhir-tahun.pdf"
+    form = {"title": "Jadwal Operasional Ekspedisi Akhir Tahun 2026", "doc_type": "GUIDE", "category": "delivery",
+            "audience": "PUBLIC"}
+    no_ocr = await _upload_file(api, path, **form)
+    v = (await db_rows(DocumentVersion, DocumentVersion.id == no_ocr["version"]["id"]))[0]
+    assert v.processing_status == "FAILED" and "No extractable text" in (v.error or "")
+    assert v.lifecycle_status == "DRAFT"  # never published empty
+    set_providers(local_providers(ocr=_ScanOCR()))
+    with_ocr = await _upload_file(api, path, **(form | {"title": "Jadwal Akhir Tahun (OCR)"}))
+    v = (await db_rows(DocumentVersion, DocumentVersion.id == with_ocr["version"]["id"]))[0]
+    assert v.processing_status == "READY" and v.ocr_used and v.ocr_pages == v.page_count
+
+
+class _ScanOCR(OCRProvider):
+    name = "fake"
+
+    async def image_to_text(self, image_bytes: bytes, mime_type: str = "image/png") -> str:
+        return "1. Jadwal Layanan Agen Manusia\n\nAgen manusia melayani pukul 08.00-20.00 WIB pada 25 Desember."

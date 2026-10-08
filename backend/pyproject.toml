@@ -38,11 +38,20 @@ dev = [
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
-filterwarnings = ["ignore::DeprecationWarning"]
+filterwarnings = [
+    "ignore::DeprecationWarning",
+    # test_security forges a token with a deliberately short key to check that it is rejected
+    "ignore::jwt.warnings.InsecureKeyLengthWarning",
+]
 
 [tool.ruff]
 line-length = 110
 target-version = "py312"
+
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI's dependency/parameter markers are meant to be called in defaults (not a B008 bug)
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.Path", "fastapi.Body", "fastapi.File",
+                          "fastapi.Form", "app.api.deps.require"]
 
 [build-system]
 requires = ["hatchling"]
