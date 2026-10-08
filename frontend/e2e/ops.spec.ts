@@ -5,9 +5,24 @@ import { shoot } from './support/screens';
 
 const AREA = 'ops';
 
+interface VerticalFigures {
+  orders: number;
+  checkout_orders: number;
+  refunds: number;
+  refund_amount_completed: number;
+  cases: number;
+}
+
 interface Metrics {
   window_hours: number;
-  conversations: { total: number; ai_resolved: number; human_escalated: number };
+  conversations: {
+    total: number;
+    ai_resolved: number;
+    human_escalated: number;
+    csat_avg?: number | null;
+    csat_count?: number;
+  };
+  by_vertical?: { MARKET: VerticalFigures; FOOD: VerticalFigures; cases_without_order: number };
   cases: { open: number; sla_breached: number; resolved: number };
   ai: { turns: number; llm_calls: number; provider: string };
   refunds: { count: number; completed: number; amount_completed: number };
@@ -59,6 +74,32 @@ async function useEnglish(page: Page) {
   await page.addInitScript(() => window.localStorage.setItem('cs.lang', 'en'));
 }
 
+/**
+ * The audit tests need a tool call that names an order. A freshly loaded database has none until the AI or an
+ * agent ran an audited tool, so this makes one without changing any data: an agent asks for a compensation on a
+ * seeded case, which needs compensation:approve, and the denied call is audited (tool.create_compensation).
+ */
+async function ensureToolAuditWithOrder(page: Page, adminToken: string): Promise<void> {
+  const admin = { Authorization: `Bearer ${adminToken}` };
+  const existing = await page.request.get('/api/ops/audit', { params: { action: 'tool.', limit: 100 }, headers: admin });
+  if (((await existing.json()) as AuditBody).entries.some((e) => e.order_id)) return;
+  const queue = await page.request.get('/api/crm/queue', { params: { days: 30 }, headers: admin });
+  const items = ((await queue.json()) as { items: { conversation_id: string; order_id: string | null; customer: { id: string } }[] }).items;
+  const target = items.find((i) => i.order_id);
+  expect(target, 'a seeded CRM conversation with an order').toBeTruthy();
+  if (!target?.order_id) return;
+  const login = await page.request.post('/api/auth/login', { data: { email: 'agent@cs.local', password: 'Demo123!' } });
+  const agent = { Authorization: `Bearer ${((await login.json()) as { access_token: string }).access_token}` };
+  const denied = await page.request.post(`/api/crm/conversations/${target.conversation_id}/actions`, {
+    headers: agent,
+    data: {
+      tool: 'create_compensation',
+      args: { customer_id: target.customer.id, order_id: target.order_id, amount: 10_000, reason: 'e2e: permission check', idempotency_key: 'e2e-ops-audit' },
+    },
+  });
+  expect(((await denied.json()) as { status: string }).status).toBe('denied');
+}
+
 test.describe('ops as admin', () => {
   test('dashboard shows every metric group with the numbers the API returned', async ({ page }) => {
     await loginViaApi(page, 'admin@cs.local');
@@ -72,6 +113,8 @@ test.describe('ops as admin', () => {
       '24 jam terakhir',
       'Percakapan',
       'Kinerja AI',
+      'Kepuasan pelanggan (CSAT)',
+      'Belanja dan Makanan',
       'Kasus',
       'Refund',
       'Pencarian pengetahuan',
@@ -106,6 +149,28 @@ test.describe('ops as admin', () => {
 
     // The focal point: cases past their SLA right now (amber) or the calm state.
     const latest = bodies[bodies.length - 1] as Metrics;
+
+    // Customer satisfaction: the average and the number of ratings, or the empty state.
+    const csat = page.getByRole('region', { name: 'Kepuasan pelanggan (CSAT)' });
+    if ((latest.conversations.csat_count ?? 0) > 0) {
+      await expect(figure(csat, /^Penilaian$/)).toHaveText(idNumber(latest.conversations.csat_count ?? 0));
+      await expect(figure(csat, /^Skor rata-rata$/)).toHaveText(/^\d,\d{1,2} \/ 5$/);
+      await expect(csat.getByRole('list', { name: 'Sebaran penilaian' }).getByRole('listitem')).toHaveCount(5);
+    } else {
+      await expect(csat).toContainText('Belum ada penilaian dalam rentang ini.');
+    }
+
+    // Shopping beside Food: orders, refunds and cases per business line.
+    if (latest.by_vertical) {
+      const byVertical = page.getByRole('table', { name: /^Pesanan, refund, dan kasus per layanan/ });
+      await expect(byVertical.getByRole('columnheader', { name: 'Belanja' })).toBeVisible();
+      await expect(byVertical.getByRole('columnheader', { name: 'Makanan' })).toBeVisible();
+      const ordersRow = byVertical.getByRole('row', { name: /^Pesanan dibuat/ });
+      await expect(ordersRow.getByRole('cell').nth(0)).toContainText(idNumber(latest.by_vertical.MARKET.orders));
+      await expect(ordersRow.getByRole('cell').nth(1)).toContainText(idNumber(latest.by_vertical.FOOD.orders));
+      const casesRow = byVertical.getByRole('row', { name: /^Kasus baru/ });
+      await expect(casesRow.getByRole('cell').nth(1)).toHaveText(idNumber(latest.by_vertical.FOOD.cases));
+    }
     const hero = page.getByTestId('sla-hero');
     if (latest.cases.sla_breached > 0) {
       await expect(hero).toContainText('melewati batas SLA');
@@ -144,10 +209,15 @@ test.describe('ops as admin', () => {
 
     const week = page.waitForResponse((r) => isMetrics(r, 168));
     await page.locator('label').filter({ hasText: /^7 hari$/ }).click();
-    expect((await week).ok()).toBe(true);
+    const weekResponse = await week;
+    expect(weekResponse.ok()).toBe(true);
     await expect(page).toHaveURL(/[?&]hours=168/);
     await expect(page.getByRole('heading', { level: 2, name: '7 hari terakhir' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Giliran AI per hari' })).toBeVisible();
+    // Daily buckets for a week; a database without AI turns yet shows the chart's empty state instead.
+    const weekTurns = ((await weekResponse.json()) as { series: unknown[] }).series.length;
+    await expect(
+      page.getByRole('heading', { name: weekTurns > 0 ? 'Giliran AI per hari' : 'Belum ada giliran AI dalam 7 hari terakhir.' }),
+    ).toBeVisible();
 
     const hour = page.waitForResponse((r) => isMetrics(r, 1));
     await page.locator('label').filter({ hasText: /^1 jam$/ }).click();
@@ -167,7 +237,8 @@ test.describe('ops as admin', () => {
   });
 
   test('audit log filters on the server, refines loaded rows and expands an entry', async ({ page }) => {
-    await loginViaApi(page, 'admin@cs.local');
+    const login = await loginViaApi(page, 'admin@cs.local');
+    await ensureToolAuditWithOrder(page, login.access_token);
     const initial = page.waitForResponse((r) => isAudit(r, (p) => p.get('limit') === '100' && !p.has('action')));
     await page.goto('/ops/audit');
     await initial;
@@ -225,19 +296,29 @@ test.describe('ops as admin', () => {
       await expect(page.getByLabel('ID pesanan', { exact: true })).toHaveValue(withOrder.order_id);
     }
 
-    // Typed prefix (debounced), then a client-side refinement that matches nothing.
+    // Clear everything and type a prefix right away (no pause): the cleared filters must not come back with the
+    // debounced write, whatever the order or action filter was.
     const typed = page.waitForResponse((r) => isAudit(r, (p) => p.get('action') === 'knowledge.'));
     await page.getByRole('button', { name: 'Hapus semua filter' }).click();
-    // Type once the filters are cleared (as a person would): the order filter must not come back.
-    await expect(page.getByLabel('ID pesanan', { exact: true })).toHaveValue('');
     // Exact: the quick-pick chip group is labelled "Pilih cepat awalan tindakan".
     await page.getByLabel('Awalan tindakan', { exact: true }).fill('knowledge.');
-    await typed;
+    await expect(page.getByLabel('ID pesanan', { exact: true })).toHaveValue('');
+    const typedRequest = new URL((await typed).url()).searchParams;
+    expect(typedRequest.has('order_id')).toBe(false);
+    expect(typedRequest.has('actor_type')).toBe(false);
+    await expect(page).toHaveURL(/\/ops\/audit\?action=knowledge\.$/);
     await expect(rows.first()).toContainText('knowledge.');
     await page.getByLabel('Cari di baris ini').fill('tidak-ada-yang-cocok-xyz');
     await expect(page.getByRole('heading', { name: 'Tidak ada yang cocok di baris yang dimuat' })).toBeVisible();
     await page.getByRole('button', { name: 'Hapus semua filter' }).first().click();
     await expect(page).toHaveURL(/\/ops\/audit$/);
+
+    // A chip picked while an order id is still being typed keeps that order id (no keystroke is lost).
+    const orderChip = page.waitForResponse((r) => isAudit(r, (p) => p.get('action') === 'order.' && p.get('order_id') === 'ORD-10001'));
+    await page.getByLabel('ID pesanan', { exact: true }).fill('ord-10001');
+    await page.getByRole('button', { name: /^Pesanan\s*order\.$/ }).click();
+    await orderChip;
+    await expect(page.getByLabel('ID pesanan', { exact: true })).toHaveValue('ORD-10001');
 
     await expectNoHorizontalOverflow(page);
     await expectNoSeriousA11yViolations(page);
@@ -252,10 +333,16 @@ test.describe('ops as admin', () => {
     await expect(page.locator('article')).toHaveCount(body.tools.length);
     await expect(page.getByRole('heading', { level: 2 }).first()).toContainText('Finansial');
     await expect(page.getByRole('heading', { name: 'Batas refund bawaan' })).toBeVisible();
+    // Limits of both business lines, and tool descriptions in the UI language (the server sends English).
+    const limits = page.getByRole('complementary', { name: 'Batas refund bawaan' });
+    await expect(limits).toContainText('Rp150.000 untuk Belanja dan Rp75.000 untuk Makanan');
+    await expect(limits).toContainText('Agen CS sampai Rp500.000');
+    await expect(limits).toContainText('Rp10.000.000');
 
     const refund = page.locator('article#tool-create_refund_request');
     await expect(refund).toContainText('refund:create');
     await expect(refund).toContainText('Tersedia di CRM');
+    await expect(refund).toContainText('Membuat refund untuk pesanan');
     await refund.getByText('Argumen dan hasil').click();
     const args = refund.getByRole('table', { name: 'Argumen create_refund_request' });
     await expect(args).toBeVisible();
@@ -294,6 +381,19 @@ test.describe('ops as admin', () => {
     await expect(figure(page, /^Model$/)).toHaveText(info.llm.model);
     await expect(figure(page, /^Model embedding$/)).toHaveText(info.embeddings);
     await expect(figure(page, /^LLM terkonfigurasi$/)).toHaveText(info.llm.available ? 'Ya' : 'Tidak');
+    // The startup model check from GET /ready sits beside the configuration.
+    const ready = (await (await page.request.get('/ready')).json()) as { llm_status: string };
+    const statusText =
+      ready.llm_status === 'local'
+        ? 'Mode deterministik'
+        : ready.llm_status === 'ok'
+          ? 'Terverifikasi'
+          : ready.llm_status === 'unverified'
+            ? 'Belum diverifikasi'
+            : ready.llm_status.startsWith('error')
+              ? 'Galat'
+              : 'Tidak diketahui';
+    await expect(figure(page, /^Status model$/)).toContainText(statusText);
     await expect(figure(page, /^Revisi indeks pengetahuan$/)).toContainText(idNumber(info.knowledge_revision));
     await expect(page.getByRole('heading', { name: 'Yang perlu diketahui' })).toBeVisible();
     if (!info.llm.available) await expect(page.getByText(/mode deterministik/)).toBeVisible();
@@ -376,7 +476,8 @@ test.describe('ops screenshots', () => {
         test.setTimeout(120_000);
         if (lang === 'en') await useEnglish(page);
         await page.emulateMedia({ colorScheme: scheme });
-        await loginViaApi(page, 'admin@cs.local');
+        const login = await loginViaApi(page, 'admin@cs.local');
+        await ensureToolAuditWithOrder(page, login.access_token);
         const suffix = lang === 'en' ? '-en' : '';
 
         const loaded = page.waitForResponse((r) => isMetrics(r, 24));

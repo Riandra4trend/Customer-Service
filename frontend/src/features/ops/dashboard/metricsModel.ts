@@ -7,6 +7,8 @@ import type { Lang } from '../../../lib/i18n';
 import type {
   AiMetrics,
   AssistCounts,
+  ConversationMetrics,
+  CsatScore,
   IntentCounts,
   OutcomeCounts,
   RagMetrics,
@@ -14,7 +16,7 @@ import type {
   SeriesSlot,
   WindowHours,
 } from '../types';
-import { WINDOW_HOURS } from '../types';
+import { CSAT_SCORES, WINDOW_HOURS } from '../types';
 
 export const DEFAULT_WINDOW: WindowHours = 24;
 const HOUR_MS = 3_600_000;
@@ -120,6 +122,25 @@ export function orderedOutcomes(outcomes: OutcomeCounts): { key: string; count: 
   return [...known, ...extra].filter((o) => o.count > 0);
 }
 
+export interface CsatSummary {
+  /** Average score 1..5 (two decimals from the API). */
+  avg: number;
+  count: number;
+  /** Share of ratings that are 4 or 5. */
+  satisfied: number;
+  /** Every score from 5 down to 1, zero counts included (a distribution reads best with its empty steps). */
+  rows: { score: CsatScore; count: number }[];
+}
+
+/** Customer ratings given in the window (POST /api/chat/csat), or null when nobody rated a conversation. */
+export function csatSummary(c: ConversationMetrics): CsatSummary | null {
+  const count = c.csat_count ?? 0;
+  if (count <= 0 || c.csat_avg === null || c.csat_avg === undefined) return null;
+  const dist = c.csat_distribution ?? {};
+  const rows = CSAT_SCORES.map((score) => ({ score, count: dist[score] ?? 0 }));
+  return { avg: c.csat_avg, count, satisfied: ((dist['5'] ?? 0) + (dist['4'] ?? 0)) / count, rows };
+}
+
 export type HealthState = 'attention' | 'ok';
 
 /**
@@ -162,6 +183,11 @@ export function formatUsd(amount: number, lang: Lang): string {
 export function formatMinutes(minutes: number, lang: Lang): string {
   if (minutes <= 0) return lang === 'id' ? '< 1 menit' : '< 1 min';
   return formatDuration(minutes, lang);
+}
+
+/** "4,5" / "4.5" (an average rating out of 5). */
+export function formatCsat(avg: number, lang: Lang): string {
+  return formatNumber(avg, lang, { minimumFractionDigits: 1, maximumFractionDigits: 2 });
 }
 
 /** "0,506" / "0.506". */

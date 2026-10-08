@@ -1,15 +1,18 @@
+import type { ReactNode } from 'react';
 import { useAuth } from '../../../lib/auth';
 import { formatNumber, formatRupiah } from '../../../lib/format';
-import { useLang, useT } from '../../../lib/i18n';
+import { useLabels, useLang, useT } from '../../../lib/i18n';
 import { Badge, Icon, LinkButton, Panel } from '../../../ui';
 import { BarList, Meter, SplitBar, Stat, StatGrid, type BarDatum } from '../components/Figures';
 import { opsMessages } from '../i18n';
 import { labelFor } from '../labels';
-import type { OpsMetrics } from '../types';
+import { VERTICALS, type OpsMetrics, type VerticalMetrics } from '../types';
 import {
   ASSIST_ORDER,
   assistAcceptance,
+  csatSummary,
   formatCompact,
+  formatCsat,
   formatMinutes,
   formatMs,
   formatPercent,
@@ -161,6 +164,110 @@ export function AiPanel({ m }: { m: OpsMetrics }) {
           ) : null}
         </div>
       </div>
+    </Panel>
+  );
+}
+
+/** Ratings customers gave after a conversation was resolved (POST /api/chat/csat), in the window. */
+export function CsatPanel({ m }: { m: OpsMetrics }) {
+  const { t, lang, num, noData } = useFigures();
+  const csat = csatSummary(m.conversations);
+  const data: BarDatum[] = (csat?.rows ?? []).map((r) => ({
+    key: r.score,
+    label: t('csat.score', { score: Number(r.score) }),
+    value: r.count,
+    display: num(r.count),
+    note: formatPercent(r.count / Math.max(1, csat?.count ?? 1), lang, 0),
+  }));
+  return (
+    <Panel title={t('csat.title')} headingLevel={3} className={styles.panel}>
+      {csat === null ? (
+        <p className={styles.muted}>{t('csat.empty')}</p>
+      ) : (
+        <div className={styles.stack}>
+          <StatGrid columns={3}>
+            <Stat label={t('csat.avg')} value={t('csat.avgValue', { avg: formatCsat(csat.avg, lang) })} emptyValue={noData} hint={t('csat.avgHint')} />
+            <Stat label={t('csat.count')} value={num(csat.count)} emptyValue={noData} hint={t('csat.countHint')} />
+            <Stat
+              label={t('csat.satisfied')}
+              value={formatPercent(csat.satisfied, lang, 0)}
+              emptyValue={noData}
+              hint={t('csat.satisfiedHint')}
+            />
+          </StatGrid>
+          <div className={styles.subBlock}>
+            <h4 className={styles.subTitle}>{t('csat.distribution')}</h4>
+            <BarList data={data} label={t('csat.distribution')} max={csat.count} />
+          </div>
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+/**
+ * Belanja (MARKET) beside Makanan (FOOD): orders placed, refunds and cases created in the window. The API counts
+ * these per business line; conversations are not split (a chat can be about any order, or none).
+ */
+export function VerticalPanel({ m, windowLabel }: { m: OpsMetrics; windowLabel: string }) {
+  const { t, num } = useFigures();
+  const labels = useLabels();
+  const by = m.by_vertical;
+  const rows: { key: string; label: string; cell: (v: VerticalMetrics) => ReactNode }[] = [
+    {
+      key: 'orders',
+      label: t('vertical.orders'),
+      cell: (v) => (
+        <>
+          <span className={styles.cellValue}>{num(v.orders)}</span>
+          {v.checkout_orders > 0 ? <span className={styles.cellNote}>{t('vertical.checkout', { count: v.checkout_orders })}</span> : null}
+        </>
+      ),
+    },
+    { key: 'refunds', label: t('vertical.refunds'), cell: (v) => <span className={styles.cellValue}>{num(v.refunds)}</span> },
+    {
+      key: 'amount',
+      label: t('vertical.refundAmount'),
+      cell: (v) => <span className={styles.cellValue}>{formatRupiah(v.refund_amount_completed)}</span>,
+    },
+    { key: 'cases', label: t('vertical.cases'), cell: (v) => <span className={styles.cellValue}>{num(v.cases)}</span> },
+  ];
+  return (
+    <Panel title={t('vertical.title')} description={t('vertical.description')} headingLevel={3} className={styles.panel}>
+      {by ? (
+        <div className={styles.stack}>
+          <table className={styles.verticalTable}>
+            <caption className="visually-hidden">{t('vertical.caption', { window: windowLabel.toLowerCase() })}</caption>
+            <thead>
+              <tr>
+                <th scope="col">
+                  <span className="visually-hidden">{t('vertical.metric')}</span>
+                </th>
+                {VERTICALS.map((v) => (
+                  <th key={v} scope="col">
+                    {labels.vertical(v)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.key}>
+                  <th scope="row">{r.label}</th>
+                  {VERTICALS.map((v) => (
+                    <td key={v}>{r.cell(by[v])}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {by.cases_without_order > 0 ? (
+            <p className={styles.footnote}>{t('vertical.casesWithoutOrder', { count: by.cases_without_order })}</p>
+          ) : null}
+        </div>
+      ) : (
+        <p className={styles.muted}>{t('vertical.unavailable')}</p>
+      )}
     </Panel>
   );
 }

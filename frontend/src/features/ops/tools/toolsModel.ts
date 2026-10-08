@@ -27,11 +27,17 @@ export const CRM_ACTION_TOOLS: ReadonlySet<string> = new Set([
   'check_voucher',
 ]);
 
-/** Default refund limits from the backend configuration (contract 4.4), in IDR. */
+/**
+ * Default refund limits (backend config.py and the active rule sets: refund 3.1 for Belanja, refund_food 2.0 for
+ * Makanan), in IDR. The AI limit is the lower of the rule set's auto-approve amount and the configured AI limit.
+ */
 export const REFUND_LIMITS = {
-  aiAutoRefund: 75_000,
-  agent: 250_000,
-  supervisor: 5_000_000,
+  aiAutoRefund: 150_000,
+  aiAutoRefundFood: 75_000,
+  agent: 500_000,
+  supervisor: 10_000_000,
+  highValueMarket: 2_000_000,
+  highValueFood: 500_000,
   compensationMin: 1_000,
   compensationMax: 200_000,
 } as const;
@@ -43,18 +49,29 @@ export interface ToolGroup {
   tools: ToolDescriptor[];
 }
 
-export function matchesSearch(tool: ToolDescriptor, q: string): boolean {
+/** Name, the server's description and the translated one (`describe`, when the UI has it) are searched. */
+export function matchesSearch(tool: ToolDescriptor, q: string, describe?: (tool: ToolDescriptor) => string | null): boolean {
   const needle = q.trim().toLowerCase();
   if (!needle) return true;
   // "create refund" also finds create_refund_request.
   const name = tool.name.toLowerCase();
-  return name.includes(needle) || name.replace(/_/g, ' ').includes(needle) || tool.description.toLowerCase().includes(needle);
+  return (
+    name.includes(needle) ||
+    name.replace(/_/g, ' ').includes(needle) ||
+    tool.description.toLowerCase().includes(needle) ||
+    !!describe?.(tool)?.toLowerCase().includes(needle)
+  );
 }
 
 /** Groups in risk order (registry order inside a group), filtered by risk and search; empty groups dropped. */
-export function groupTools(tools: readonly ToolDescriptor[], risk: RiskFilter, q: string): ToolGroup[] {
+export function groupTools(
+  tools: readonly ToolDescriptor[],
+  risk: RiskFilter,
+  q: string,
+  describe?: (tool: ToolDescriptor) => string | null,
+): ToolGroup[] {
   return RISK_ORDER.filter((r) => risk === 'all' || r === risk)
-    .map((r) => ({ risk: r, tools: tools.filter((tool) => tool.risk_level === r && matchesSearch(tool, q)) }))
+    .map((r) => ({ risk: r, tools: tools.filter((tool) => tool.risk_level === r && matchesSearch(tool, q, describe)) }))
     .filter((g) => g.tools.length > 0);
 }
 

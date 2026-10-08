@@ -9,7 +9,17 @@ import type { OpsMessageKey } from '../i18n';
 import { isOpsKey } from '../labels';
 import type { AuditActorType, AuditEntry, AuditQuery, AuditResult } from '../types';
 
-export const AUDIT_ACTION_PREFIXES = ['auth.', 'case.', 'crm.', 'knowledge.', 'policy_rules.', 'security.', 'tool.'] as const;
+export const AUDIT_ACTION_PREFIXES = [
+  'auth.',
+  'case.',
+  'chat.',
+  'crm.',
+  'knowledge.',
+  'order.',
+  'policy_rules.',
+  'security.',
+  'tool.',
+] as const;
 export const AUDIT_ACTOR_TYPES: readonly AuditActorType[] = ['customer', 'ai', 'agent', 'system'];
 export const AUDIT_RESULTS: readonly AuditResult[] = ['success', 'denied', 'rejected', 'failed', 'duplicate'];
 export const AUDIT_LIMITS = [50, 100, 200, 500] as const;
@@ -53,6 +63,62 @@ export function toAuditParams(filters: AuditFilters): URLSearchParams {
   if (filters.result) p.set('result', filters.result);
   if (filters.q.trim()) p.set('q', filters.q.trim());
   return p;
+}
+
+/** The free-text filters: typed into a field first (a draft), written to the URL after a pause. */
+export type DraftField = 'action' | 'order' | 'q';
+export const DRAFT_FIELDS: readonly DraftField[] = ['action', 'order', 'q'];
+export type Drafts = Partial<Record<DraftField, string>>;
+
+/** The URL value a typed draft becomes (the same cleaning as `parseAuditParams` / `toAuditParams`). */
+export function cleanDraft(field: DraftField, value: string): string {
+  if (field === 'action') return sanitizeActionPrefix(value);
+  if (field === 'order') return normalizeOrderId(value).slice(0, 40);
+  return value.trim().slice(0, 80);
+}
+
+/** The drafts that still differ from the URL, cleaned: exactly what the next debounced write must carry. */
+export function pendingDrafts(drafts: Drafts, filters: AuditFilters): Partial<Pick<AuditFilters, DraftField>> {
+  const out: Partial<Pick<AuditFilters, DraftField>> = {};
+  for (const field of DRAFT_FIELDS) {
+    const value = drafts[field];
+    if (value === undefined) continue;
+    const cleaned = cleanDraft(field, value);
+    if (cleaned !== filters[field]) out[field] = cleaned;
+  }
+  return out;
+}
+
+/** Identifies the text filters of a URL (or of a write), to tell when they changed. */
+export function draftKey(filters: Pick<AuditFilters, DraftField>): string {
+  return JSON.stringify([filters.action, filters.order, filters.q]);
+}
+
+/**
+ * Shows the text values a chip, link or "clear" sets right away (the URL follows a moment later): a field set to
+ * what the URL already holds needs no draft, any other field keeps its draft.
+ */
+export function showValues(drafts: Drafts, next: Partial<Record<DraftField, string>>, filters: AuditFilters): Drafts {
+  const out = { ...drafts };
+  for (const field of DRAFT_FIELDS) {
+    const value = next[field];
+    if (value === undefined) continue;
+    if (value === filters[field]) delete out[field];
+    else out[field] = value;
+  }
+  return out;
+}
+
+/**
+ * Drops the drafts whose value the URL now holds. Returns the same object when nothing changed, so it can run as
+ * a render-time state update without looping.
+ */
+export function settleDrafts(drafts: Drafts, filters: AuditFilters): Drafts {
+  const settled = DRAFT_FIELDS.filter((f) => drafts[f] !== undefined && cleanDraft(f, drafts[f] ?? '') === filters[f]);
+  if (settled.length === 0) return drafts;
+  const next = { ...drafts };
+  for (const f of settled) delete next[f];
+  return next;
 }
 
 export function toAuditQuery(filters: AuditFilters): AuditQuery {

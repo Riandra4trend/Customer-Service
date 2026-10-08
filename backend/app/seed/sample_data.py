@@ -73,9 +73,9 @@ CUSTOMERS = [
      "city": "Jakarta", "address": "Jl. Wijaya I No. 21, Kebayoran Baru, Jakarta Selatan 12170", "language": "id",
      "age_days": 300,
      "note": "Cash-on-delivery refund to saldo akun, broken item: pick the item + photo, cancel a COD order, "
-             "refund status, cash (Tunai) meal with a missing drink",
+             "refund status, cash (Tunai) meal with a missing drink, catering refund waiting for a supervisor",
      "note_id": "Refund COD ke saldo akun, barang pecah: pilih barang + foto, batalkan pesanan COD, status refund, "
-                "makanan bayar tunai dengan minuman kurang"},
+                "makanan bayar tunai dengan minuman kurang, refund katering menunggu supervisor"},
     {"id": "CUS-2002", "name": "Dewi Anggraini", "email": "dewi@example.com", "phone": "081322233344",
      "tier": "PLATINUM", "city": "Jakarta", "address": "Jl. HR Rasuna Said Kav. 7, Setiabudi, Jakarta Selatan 12940",
      "language": "id", "age_days": 1100,
@@ -87,9 +87,9 @@ CUSTOMERS = [
      "tier": "REGULAR", "city": "Bandung", "address": "Jl. Riau No. 40, Bandung Wetan, Bandung 40115", "language": "id",
      "age_days": 200,
      "note": "Failed e-wallet payments, 'charged twice' that is really two orders, voucher already used, food voucher "
-             "tried on a shopping cart",
+             "tried on a shopping cart, very late meal waiting for an agent",
      "note_id": "Pembayaran dompet digital gagal, 'terpotong dua kali' yang ternyata dua pesanan, voucher sudah "
-                "terpakai, voucher makanan dipakai di keranjang belanja"},
+                "terpakai, voucher makanan dipakai di keranjang belanja, makanan sangat terlambat menunggu agen"},
     {"id": "CUS-2004", "name": "Kevin Tan", "email": "kevin@example.com", "phone": "081244455566",
      "tier": "REGULAR", "city": "Surabaya", "address": "Jl. Raya Gubeng No. 18, Gubeng, Surabaya 60281",
      "language": "en", "age_days": 150,
@@ -345,7 +345,8 @@ COMPENSATIONS = [
 
 # CRM history: same case shape as app.seed.data.PRIOR_CASES. Each case has a conversation so it shows in the
 # /crm queue; the last message of every thread is more than 30 minutes old, so a customer who logs in starts
-# a fresh AI conversation. CS-SMP001 is past its SLA on purpose; CS-SMP002 is due soon.
+# a fresh AI conversation. CS-SMP001 is past its SLA on purpose; CS-SMP002 is due soon; the food cases CS-SMP005
+# (severely late meal) and CS-SMP006 (catering refund for a supervisor) are on track when the pack is loaded.
 CASES = [
     {"reference": "CS-SMP001", "customer": "CUS-2002", "order": "ORD-50013", "queue": "refund", "priority": "high",
      "status": "ASSIGNED", "intent": "WRONG_ITEM", "reason": "high_value_refund", "minutes_ago": 200,
@@ -423,6 +424,59 @@ CASES = [
                   (-6 * DAY + 6, "agent", ("Hi Kevin, this is Rina. SBYHEMAT is an Arka Sport voucher with a minimum "
                                            "spend of Rp200.000, and your cart was Rp179.000 before shipping.")),
                   (-6 * DAY + 9, "system", "Case closed: information provided.")]},
+    # Food delivery (vertical FOOD): a severely late meal waiting for an agent (high priority, as the SEVERELY_LATE
+    # policy escalates it: due ~27 minutes after loading) and a catering refund above the agent limit (the customer
+    # has an answer and only the supervisor's approval is left, so medium priority: due ~3 hours after loading).
+    {"reference": "CS-SMP005", "customer": "CUS-2003", "order": "ORD-51022", "queue": "delivery",
+     "priority": "high", "status": "OPEN", "intent": "ORDER_STATUS", "reason": "severe_delay",
+     "detail": "56 min past ETA", "minutes_ago": 33, "conversation_status": "WAITING_FOR_AGENT",
+     "sentiment": "negative",
+     "issue": "Pesanan makanan ORD-51022 terlambat lebih dari 45 menit; pelanggan menunggu agen",
+     "claim": "Pelanggan menyatakan pesanan dari Seafood Bahari 99 belum datang hampir satu jam setelah estimasi",
+     "facts": ["ORD-51022 dari Seafood Bahari 99: Rp179.500, dibayar dengan dompet digital",
+               ("Driver Bambang Wijaya (Honda Beat · D 6612 TKL) mengambil pesanan 62 menit sebelum laporan; belum "
+                "ada pembaruan sejak itu"),
+               "Saat pelanggan menghubungi CS, pesanan sudah 56 menit lewat dari estimasi tiba"],
+     "policy": ["food-refund-policy v2.0"],
+     "actions": ["Memeriksa status pesanan dan posisi driver",
+                 "Terlambat 45 menit atau lebih: diteruskan ke antrean pengiriman"],
+     "next_step": "Hubungi driver dan restoran; tawarkan pembatalan dengan refund penuh Rp179.500 atau voucher "
+                  "kompensasi sesuai S&K Kompensasi",
+     "messages": [(-33, "customer", ("Pesanan makanan ORD-51022 belum datang juga, sudah hampir satu jam lewat dari "
+                                     "estimasi. Drivernya juga tidak bisa dihubungi.")),
+                  (-32, "ai", ("Mohon maaf, Kak Fajar. Pesanan ORD-51022 dari Seafood Bahari 99 sudah terlambat "
+                               "sekitar 56 menit dari estimasi. Tim kami akan segera menghubungi driver dan restoran "
+                               "untuk menyelesaikannya.")),
+                  (-32, "system", "Percakapan diteruskan ke tim customer service. Nomor kasus: CS-SMP005.")]},
+    {"reference": "CS-SMP006", "customer": "CUS-2001", "order": "ORD-51003", "queue": "refund", "priority": "medium",
+     "status": "ASSIGNED", "intent": "NOT_AS_DESCRIBED", "reason": "high_value_refund", "minutes_ago": 38,
+     "assigned": "agent@cs.local", "conversation_status": "HUMAN_ACTIVE", "refund_for": "ORD-51003",
+     "sentiment": "negative",
+     "issue": "15 nasi box katering basi; refund Rp600.000 menunggu persetujuan supervisor",
+     "claim": "Pelanggan memesan 30 Paket Nasi Box Ayam Pop untuk syukuran; 15 kotak basi saat dibuka",
+     "facts": ["ORD-51003 dari Nasi Padang Uni Rasa tiba sekitar satu jam sebelum laporan, diterima oleh Rudi",
+               ("30 x Paket Nasi Box Ayam Pop @Rp40.000 dan 30 x Air Mineral 600ml; total Rp1.362.500 (pesanan "
+                "makanan bernilai besar)"),
+               "Foto dari pelanggan menunjukkan 15 kotak basi (nasi berlendir, ayam berbau asam)"],
+     "policy": ["food-refund-policy v2.0"],
+     "actions": ["Pesanan makanan Rp500.000 atau lebih: diteruskan ke agen",
+                 "Agen membuat refund Rp600.000 untuk 15 kotak (menunggu persetujuan)"],
+     "next_step": "Supervisor menyetujui refund Rp600.000 (di atas batas agen Rp500.000)",
+     "note": "Foto dari pelanggan cocok dengan laporan: 15 dari 30 kotak basi. Refund Rp600.000 sudah dibuat dan "
+             "menunggu persetujuan supervisor karena melebihi batas agen Rp500.000. Restoran sudah diberi tahu.",
+     "messages": [(-38, "customer", ("Nasi box di pesanan ORD-51003 untuk syukuran tadi banyak yang basi. Nasinya "
+                                     "berlendir dan ayam popnya bau asam, padahal baru dibuka.")),
+                  (-37, "ai", ("Mohon maaf sekali, Kak Rudi. Pesanan katering bernilai besar seperti ini ditinjau "
+                               "langsung oleh tim kami, jadi saya teruskan ke agen customer service beserta detail "
+                               "pesanannya.")),
+                  (-37, "system", "Percakapan diteruskan ke tim customer service. Nomor kasus: CS-SMP006."),
+                  (-36, "system", "Dimas dari tim customer service telah bergabung dalam percakapan."),
+                  (-35, "agent", ("Halo Kak Rudi, saya Dimas. Boleh dikirim foto nasi box yang basi, dan berapa kotak "
+                                  "yang terdampak?")),
+                  (-34, "customer", "Sudah saya kirim fotonya. Ada 15 kotak yang basi, sisanya aman."),
+                  (-31, "agent", ("Terima kasih, Kak. Fotonya sesuai dengan laporan. Refund Rp600.000 untuk 15 kotak "
+                                  "sudah saya ajukan dan sedang menunggu persetujuan supervisor. Saya kabari lagi di "
+                                  "sini."))]},
 ]
 
 # Knowledge PDFs (rendered from sample-data/source/*.md) loaded through the real ingestion + approval pipeline.
@@ -961,6 +1015,15 @@ SCENARIOS: list[dict[str, Any]] = [
      "expect_id": "Mengutip 'FAQ Pesan Makanan': Rp8.000 untuk 3 km pertama, Rp2.500 per km berikutnya, maksimal "
                   "Rp25.000.",
      "outcome": {"cites": "FAQ Pesan Makanan", "contains": "Rp8.000"}},
+    {"id": "F17", "login": "rudi@example.com", "order": "ORD-51003", "vertical": "FOOD",
+     "feature": "Catering refund waiting for supervisor approval",
+     "feature_id": "Refund katering menunggu persetujuan supervisor",
+     "steps": ["Kapan refund saya untuk pesanan ORD-51003 masuk?"],
+     "expect": "Shows the refund of Rp600.000 (15 x Paket Nasi Box Ayam Pop) as waiting for approval: it is above "
+               "the agent limit of Rp500.000, so a supervisor approves it (case CS-SMP006, see the CRM).",
+     "expect_id": "Menampilkan refund Rp600.000 (15 x Paket Nasi Box Ayam Pop) dengan status menunggu persetujuan: "
+                  "nilainya di atas batas agen Rp500.000 sehingga disetujui supervisor (kasus CS-SMP006 di CRM).",
+     "outcome": {"refund": 600_000, "refund_status": "PENDING_APPROVAL"}},
 ]
 
 
