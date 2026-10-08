@@ -331,6 +331,15 @@ export function opensAt(openHours: string | null | undefined): string | null {
   return first ? first : null;
 }
 
+/** "00.00–24.00" (or the same start and end): open around the clock, shown as "24 jam" instead of the range. */
+export function openAllDay(openHours: string | null | undefined): boolean {
+  const m = /^\s*(\d{1,2})[.:](\d{2})\s*[–—-]\s*(\d{1,2})[.:](\d{2})\s*$/.exec(openHours ?? '');
+  if (!m) return false;
+  const start = Number(m[1]) * 60 + Number(m[2]);
+  const end = Number(m[3]) * 60 + Number(m[4]);
+  return start === end || (start === 0 && end === 24 * 60);
+}
+
 /** First cuisine word ("Ayam, Indonesia" -> "ayam"): the restaurant's tile. */
 export function cuisineSlug(store: Pick<StoreCard, 'cuisine'>): string {
   return (store.cuisine ?? '').split(',')[0]?.trim().toLowerCase() ?? '';

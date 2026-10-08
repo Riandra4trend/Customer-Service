@@ -41,7 +41,65 @@ const CATEGORY_EMOJI: Readonly<Record<string, string>> = {
   paket: '🍱',
 };
 
-/** Name keywords, checked in order (first match wins). */
+/**
+ * Marketplace product-name keywords, checked BEFORE the category (first match wins): a category is broad
+ * ("fashion" holds shirts, caps and dresses), the name says what the thing is ("Topi Baseball" is a cap).
+ */
+const PRODUCT_KEYWORDS: readonly [RegExp, string][] = [
+  [/\bkaus kaki\b/i, '🧦'],
+  [/\btopi\b/i, '🧢'],
+  [/\bsleeve\b/i, '💼'],
+  [/\btote\b/i, '👜'],
+  [/\btas\b/i, '🎒'],
+  [/\b(jaket|hoodie|outer)\b/i, '🧥'],
+  [/\bpopok\b/i, '🧷'],
+  [/\bcelana\b/i, '👖'],
+  [/\bdress\b/i, '👗'],
+  [/\bmasker (wajah|sheet)\b/i, '🧖'],
+  [/\bmasker\b/i, '😷'],
+  [/\b(kemeja|kaos|kaus)\b/i, '👕'],
+  [/\b(kain|selendang)\b/i, '🧣'],
+  [/\brak\b/i, '🗄️'],
+  [/\bsepatu\b/i, '👟'],
+  [/\b(earbuds|headphone|headset)\b/i, '🎧'],
+  [/\bspeaker\b/i, '🔊'],
+  [/\b(smartwatch|jam tangan)\b/i, '⌚'],
+  [/\b(mouse|mousepad)\b/i, '🖱️'],
+  [/\bkeyboard\b/i, '⌨️'],
+  [/\blaptop\b/i, '💻'],
+  [/\b(tablet|casing hp|screen protector)\b/i, '📱'],
+  [/\bmonitor\b/i, '🖥️'],
+  [/\bwebcam\b/i, '📷'],
+  [/\bhard disk\b/i, '💾'],
+  [/\b(power bank|baterai)\b/i, '🔋'],
+  [/\b(kabel|charger|stop kontak)\b/i, '🔌'],
+  [/\b(lampu|senter)\b/i, '💡'],
+  [/\bpisau\b/i, '🔪'],
+  [/\bpiring\b/i, '🍽️'],
+  [/\bgelas\b/i, '🥛'],
+  [/\bbotol susu\b/i, '🍼'],
+  [/\b(botol|termos)\b/i, '🥤'],
+  [/\bmatras\b/i, '🧘'],
+  [/\b(puzzle|rubik)\b/i, '🧩'],
+  [/\bmobil\b/i, '🚗'],
+  [/\bboneka\b/i, '🧸'],
+  [/\bbalok\b/i, '🧱'],
+  [/\bkursi\b/i, '🪑'],
+  [/\b(kasur|selimut)\b/i, '🛏️'],
+  [/\btempat sampah\b/i, '🗑️'],
+  [/\bkeranjang\b/i, '🧺'],
+  [/\bkotak penyimpanan\b/i, '📦'],
+  [/\bgantungan baju\b/i, '👔'],
+  [/\btermometer\b/i, '🌡️'],
+  [/\b(serum|toner|moisturizer|sunscreen|facial wash|sabun|sampo|minyak telon)\b/i, '🧴'],
+  [/\blip\b/i, '💄'],
+  [/\bobeng\b/i, '🪛'],
+  [/\bkopi\b/i, '☕'],
+  [/\bteh\b/i, '🍵'],
+  [/\b(madu|gula)\b/i, '🍯'],
+];
+
+/** Dish-name keywords for generic food sections, checked in order (first match wins). */
 const NAME_KEYWORDS: readonly [RegExp, string][] = [
   [/\b(es teh|teh)\b/i, '🍵'],
   [/\b(kopi|latte|espresso|americano|cappuccino)\b/i, '☕'],
@@ -77,12 +135,17 @@ export interface ItemTileLook {
   tone: TileTone;
 }
 
-/** Same category (and name, for generic sections) = same tile everywhere: list, detail, wizard, cart. */
+/**
+ * Same product = same tile everywhere: list, detail, wizard, cart. Marketplace items are matched by name first,
+ * then by category; dishes by their category, and by name only in generic sections ("rekomendasi", "paket").
+ */
 export function itemTile(category: string | null | undefined, name = '', vertical?: string | null): ItemTileLook {
   const slug = (category ?? '').trim().toLowerCase();
+  const food = (vertical ?? '').toUpperCase() === 'FOOD';
+  const product = !food && name ? PRODUCT_KEYWORDS.find(([rx]) => rx.test(name)) : undefined;
   const direct = CATEGORY_EMOJI[slug];
   const generic = !direct || slug === 'paket';
-  const hit = generic && name ? NAME_KEYWORDS.find(([rx]) => rx.test(name)) : undefined;
-  const emoji = hit?.[1] ?? direct ?? ((vertical ?? '').toUpperCase() === 'FOOD' ? FOOD_FALLBACK : FALLBACK);
+  const hit = product ?? (generic && name ? NAME_KEYWORDS.find(([rx]) => rx.test(name)) : undefined);
+  const emoji = hit?.[1] ?? direct ?? (food ? FOOD_FALLBACK : FALLBACK);
   return { emoji, tone: hashTone(slug || name || 'item') };
 }

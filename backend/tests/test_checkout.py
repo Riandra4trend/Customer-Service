@@ -79,6 +79,8 @@ def test_open_hours_in_wib():
     assert checkout.is_open("15.00–23.30", noon_wib) is False
     assert checkout.is_open("16.00–02.00", datetime(2026, 10, 8, 18, 0, tzinfo=UTC)) is True  # 01.00 WIB
     assert checkout.is_open("kapan saja", noon_wib) is None
+    night_wib = datetime(2026, 10, 8, 20, 30, tzinfo=UTC)  # 03.30 WIB: a 24-hour restaurant is still open
+    assert checkout.is_open("00.00–24.00", night_wib) is True and checkout.is_open("08.00–20.00", night_wib) is False
     assert len(checkout.va_number("ORD-6000001")) == 16 and checkout.va_number("ORD-6000001").startswith("880808")
 
 

@@ -81,6 +81,7 @@ async def test_food_claim_action_uses_food_wording_and_the_two_claim_limit(api):
     refund = (await refunds_of("ORD-11002"))[0]
     assert (refund.amount, refund.status, refund.policy_version) == (24_000, "COMPLETED", "food-refund-policy v2.0")
     assert card(r, "order")["vertical"] == "FOOD"
+    assert card(r, "refund")["vertical"] == "FOOD"  # the UI words the reason per service ("Salah menu")
     event = (await db_rows(OrderEvent, OrderEvent.order_id == "ORD-11002", OrderEvent.event_type == "REFUND_ISSUED"))
     assert event[-1].description == "Refund Rp24.000 diproses (Salah menu)"
     counts = (await api.get(BUDI, "/api/shop/orders", params={"vertical": "FOOD"})).json()["counts"]

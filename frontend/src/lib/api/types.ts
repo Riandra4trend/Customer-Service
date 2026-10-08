@@ -549,6 +549,8 @@ export interface RefundCard {
   reason_code: RefundReasonCode | (string & {}) | null;
   /** Claimed lines (empty for whole-order refunds such as NOT_RECEIVED or a duplicate charge). */
   items: RefundCardItem[];
+  /** The order's service when the server knows it: the reason is worded per service ("Menu kurang" for FOOD). */
+  vertical?: Vertical | null;
 }
 
 export interface VoucherConditionResult {

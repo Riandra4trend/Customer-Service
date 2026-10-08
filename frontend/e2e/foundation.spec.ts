@@ -227,6 +227,8 @@ test.describe('shared overlays (development component page)', () => {
     await page.getByRole('button', { name: /^(Buka dialog|Open dialog)$/ }).click();
     const dialog = page.getByRole('dialog', { name: /Ubah catatan kasus|Edit case note/ });
     await expect(dialog).toBeVisible();
+    // Measure after the opening animation (it slides up 8px): mid-animation boxes made this flaky on slow machines.
+    await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
     const box = await dialog.boundingBox();
     const viewport = page.viewportSize();
     expect(box && viewport).toBeTruthy();

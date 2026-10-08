@@ -67,7 +67,7 @@ export function OrderCard({ card }: { card: OrderCardData }) {
   }
   const eta = card.eta_at
     ? food
-      ? isAmount(card.eta_minutes)
+      ? isAmount(card.eta_minutes) && card.eta_minutes > 0 // 0 = due or already late: no "sekitar 0 menit lagi"
         ? t('order.etaMinutes', { time: formatTime(card.eta_at, lang, { withZone: true }), minutes: card.eta_minutes })
         : formatTime(card.eta_at, lang, { withZone: true })
       : formatDate(card.eta_at, lang)
@@ -194,7 +194,8 @@ export function OrderCard({ card }: { card: OrderCardData }) {
   );
 }
 
-export function RefundCard({ card }: { card: RefundCardData }) {
+/** `vertical`: the order's service when the card itself does not say (a sibling order card in the same message). */
+export function RefundCard({ card, vertical }: { card: RefundCardData; vertical?: string | null }) {
   const t = useT(conversationMessages);
   const labels = useLabels();
   return (
@@ -235,7 +236,7 @@ export function RefundCard({ card }: { card: RefundCardData }) {
         {card.reason_code ? (
           <>
             <dt>{t('refund.reason')}</dt>
-            <dd>{labels.refundReason(card.reason_code)}</dd>
+            <dd>{labels.refundReason(card.reason_code, card.vertical ?? vertical)}</dd>
           </>
         ) : null}
         {card.order_id ? (
@@ -306,6 +307,12 @@ export function VoucherCard({ card }: { card: VoucherCardData }) {
   );
 }
 
+/** The vertical of the order card for `orderId` in the same message, if any. */
+function orderVertical(cards: readonly Card[], orderId: string | null): string | null {
+  const order = cards.find((c): c is OrderCardData => c.kind === 'order' && c.order_id === orderId);
+  return order?.vertical ?? null;
+}
+
 /**
  * Renders the order, refund and voucher cards. `queue` cards (waiting acknowledgement) and unknown kinds are skipped:
  * the system message text already says the same.
@@ -320,7 +327,7 @@ export function MessageCards({ cards }: { cards: readonly Card[] }) {
           case 'order':
             return <OrderCard key={`order-${card.order_id}-${i}`} card={card} />;
           case 'refund':
-            return <RefundCard key={`refund-${card.refund_id ?? i}`} card={card} />;
+            return <RefundCard key={`refund-${card.refund_id ?? i}`} card={card} vertical={orderVertical(known, card.order_id)} />;
           case 'voucher':
             return <VoucherCard key={`voucher-${card.code}-${i}`} card={card} />;
           default:

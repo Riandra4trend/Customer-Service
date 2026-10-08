@@ -9,7 +9,7 @@ import { formatRupiah } from '../../../lib/format';
 import { useLabels, useLang } from '../../../lib/i18n';
 import { Button, ConfirmDialog, EmptyState, ErrorState, LinkButton, Skeleton, toast } from '../../../ui';
 import { useStoreDetail } from '../api';
-import { cartStoreOf } from '../logic';
+import { cartStoreOf, openAllDay } from '../logic';
 import { CatalogTile, formatCompact, formatKm, Notice, Price, QuantityStepper, Rating, RestaurantTile, useCommerceT } from '../parts';
 import { VoucherStrip } from '../vouchers';
 import { OptionSheet, type SheetResult } from './OptionSheet';
@@ -180,7 +180,7 @@ function RestaurantView({ store, itemParam, clearItemParam }: { store: StoreDeta
           </p>
           <p className={styles.heroHours}>
             <span className={closed ? styles.closedPill : styles.openPill}>{closed ? t('food.closed') : t('food.open')}</span>
-            {store.open_hours ? t('restaurant.hours', { hours: store.open_hours }) : null}
+            {store.open_hours ? (openAllDay(store.open_hours) ? t('restaurant.hours24') : t('restaurant.hours', { hours: store.open_hours })) : null}
             {store.prep_minutes ? <span className={styles.muted}>{t('restaurant.prep', { minutes: store.prep_minutes })}</span> : null}
           </p>
           {store.description ? <p className={styles.heroDesc}>{store.description}</p> : null}

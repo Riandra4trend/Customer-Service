@@ -58,11 +58,13 @@ def _claim_text(lines: list[dict[str, Any]], lang: str) -> str:
     return ", ".join(item_label(i, with_qty=True) for i in lines) or ("pesanan ini" if lang == "id" else "this order")
 
 
-def refund_card(data: dict[str, Any], lang: str = "id") -> dict[str, Any]:
+def refund_card(data: dict[str, Any], lang: str = "id", vertical: str | None = None) -> dict[str, Any]:
+    """``vertical`` (or ``data["vertical"]``) lets the UI word the reason per service ("Menu kurang" for food)."""
     status = data.get("refund_status") or data.get("status")
     return {"kind": "refund", "refund_id": data.get("refund_id"), "order_id": data.get("order_id"),
             "amount": data.get("amount"), "status": status, "status_label": refund_status_label(status, lang),
             "method": data.get("method"), "reason_code": data.get("reason_code"),
+            "vertical": vertical or data.get("vertical"),
             "items": [{"name": i.get("name"), "quantity": i.get("quantity"), "amount": i.get("amount")}
                       for i in data.get("items") or [] if isinstance(i, dict)]}
 
@@ -267,7 +269,7 @@ async def _attempt_refund(turn: TurnContext, view: dict[str, Any], reason: str, 
     if res.ok:
         data = res.data
         if res.status == "duplicate" or data.get("status") == "already_exists":
-            return Outcome(kind="info", template="refund_replayed", cards=[refund_card(data, lang)],
+            return Outcome(kind="info", template="refund_replayed", cards=[refund_card(data, lang, vertical_of(view))],
                            vars={"order_id": view["order_id"], "amount": rupiah(data.get("amount")),
                                  "refund_status": refund_status_label(data.get("refund_status"), lang)},
                            guidance="Explain this exact claim was already processed; no new refund was made.", **base)
@@ -279,7 +281,7 @@ async def _attempt_refund(turn: TurnContext, view: dict[str, Any], reason: str, 
             vars={"amount": rupiah(data.get("amount")), "order_id": view["order_id"], "claim": claim_label,
                   "method_label": refund_destination(method, view.get("payment_method"), lang),
                   "timing": refund_timing(method, view.get("payment_method"), lang)},
-            cards=[refund_card(data, lang), order_card(view, lang)],
+            cards=[refund_card(data, lang, vertical_of(view)), order_card(view, lang)],
             actions_taken=[f"Refund {rupiah(data.get('amount'))} completed ({data.get('refund_id')})"],
             guidance="Confirm the refund exactly as in the VERIFIED tool result (amount, items, destination) and how "
                      "long the money takes according to the retrieved policy if available. Keep it short and warm.",
@@ -309,7 +311,7 @@ def _refusal(turn: TurnContext, view: dict[str, Any], decision: dict[str, Any], 
         names = ", ".join(f.get("name", "") if isinstance(f, dict) else str(f)
                           for f in decision.get("facts", {}).get("already_claimed_items", [])) or None
         template = "refund_item_already" if code == "ITEM_ALREADY_CLAIMED" and names else "refund_already"
-        cards = [refund_card(ex | {"order_id": oid}, lang)] if ex else []
+        cards = [refund_card(ex | {"order_id": oid}, lang, vertical)] if ex else []
         # other lines of the order can still be claimed: offer them (never the line that was just refused)
         claimed = {f.get("item_id") for f in decision.get("facts", {}).get("already_claimed_items", [])
                    if isinstance(f, dict)}

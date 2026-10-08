@@ -7,6 +7,7 @@ import {
   cartSelection,
   checkoutLimitIssue,
   discountPercent,
+  openAllDay,
   opensAt,
   optionsExtra,
   optionsPayload,
@@ -304,5 +305,9 @@ describe('catalog helpers', () => {
     expect(discountPercent(100, 90)).toBeNull();
     expect(opensAt('09.00–22.00')).toBe('09.00');
     expect(opensAt(null)).toBeNull();
+    expect(openAllDay('00.00–24.00')).toBe(true);
+    expect(openAllDay('08.00–08.00')).toBe(true);
+    expect(openAllDay('15.00–23.30')).toBe(false);
+    expect(openAllDay(null)).toBe(false);
   });
 });

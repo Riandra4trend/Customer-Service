@@ -124,6 +124,21 @@ describe('item tiles and payment tones', () => {
     expect(itemTile('unknown', 'Hidangan', 'FOOD').emoji).toBe('🍽️');
   });
 
+  it('names a marketplace product before its broad category', () => {
+    expect(itemTile('fashion', 'Topi Baseball', 'MARKET').emoji).toBe('🧢');
+    expect(itemTile('olahraga', 'Kaus Kaki Sport isi 3', 'MARKET').emoji).toBe('🧦');
+    expect(itemTile('fashion', 'Kaos Polos Premium', 'MARKET').emoji).toBe('👕');
+    expect(itemTile('fashion', 'Kemeja Flanel Kotak').emoji).toBe('👕');
+    expect(itemTile('rumah', 'Rak Sepatu Susun 4', 'MARKET').emoji).toBe('🗄️');
+    expect(itemTile('ibu_bayi', 'Popok Bayi Celana L isi 30', 'MARKET').emoji).toBe('🧷');
+    expect(itemTile('komputer', 'Sleeve Laptop 14 inci', 'MARKET').emoji).toBe('💼');
+    expect(itemTile('makanan', 'Biji Kopi Arabika Gayo 250g', 'MARKET').emoji).toBe('☕');
+    // no keyword: the category decides; dishes keep their dish category
+    expect(itemTile('buku', 'Novel Senja di Pelabuhan', 'MARKET').emoji).toBe('📚');
+    expect(itemTile('minuman', 'Es Jeruk', 'FOOD').emoji).toBe('🥤');
+    expect(itemTile('fashion', 'Topi Baseball').tone).toBe(itemTile('fashion', 'Kaos Polos Premium').tone);
+  });
+
   it('marks waiting payments as needing attention', () => {
     expect(paymentStatusTone('PENDING')).toBe('attention');
     expect(paymentStatusTone('CAPTURED')).toBe('success');

@@ -142,7 +142,7 @@ describe('routing and guards', () => {
     await waitFor(() => expect(document.title).toBe('Help chat - Customer Service Platform'));
   });
 
-  it('gives customers the super-app navigation and placeholder commerce pages', async () => {
+  it('gives customers the super-app navigation on the commerce pages (Shop current on a product page)', async () => {
     signInAs('CUSTOMER');
     renderApp('/shop/product/PRD-10102');
     expect(await screen.findByRole('heading', { level: 1, name: 'Product details' })).toBeInTheDocument();

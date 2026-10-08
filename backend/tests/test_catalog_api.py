@@ -48,7 +48,11 @@ async def test_food_home(api):
     assert {"MAKANHEMAT", "ONGKIRFOOD"} <= promos and "HEMAT50" not in promos
     kopi = next(s for s in home["stores"] if s["id"] == "MER-25")
     assert (kopi["delivery_fee_estimate"], kopi["eta_minutes_estimate"], kopi["cuisine"]) == (8_000, 11, "Kopi, Roti")
-    assert isinstance(kopi["is_open"], bool) and kopi["badge"] == "FAVORITE"
+    assert kopi["is_open"] is True and kopi["open_hours"] == "00.00–24.00" and kopi["badge"] == "FAVORITE"
+    # most restaurants deliver around the clock (demos at any hour); a few keep real opening hours
+    food = (await get(api, "/api/catalog/stores", vertical="FOOD", limit=50))["stores"]
+    hours = [s["open_hours"] for s in food]
+    assert hours.count("00.00–24.00") >= 6 and 2 <= len([h for h in hours if h != "00.00–24.00"]) <= 3
     cats = await get(api, "/api/catalog/categories", vertical="FOOD")
     assert cats["kind"] == "cuisine"
     cats = await get(api, "/api/catalog/categories", vertical="MARKET")

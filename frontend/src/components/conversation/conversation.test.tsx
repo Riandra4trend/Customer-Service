@@ -297,6 +297,57 @@ describe('MessageCards', () => {
     expect(within(voucher).getByText('Belum bisa dicek')).toBeInTheDocument();
     expect(screen.getAllByRole('article')).toHaveLength(4);
   });
+
+  it('words a food refund reason per service (from the card, or the order card next to it); a due ETA shows no minutes', () => {
+    const refund = (patch: Record<string, unknown>) => ({
+      kind: 'refund' as const,
+      refund_id: null,
+      order_id: 'ORD-6000001',
+      amount: 6000,
+      status: 'COMPLETED',
+      status_label: 'dana sudah dikembalikan',
+      method: 'ORIGINAL_PAYMENT' as const,
+      reason_code: 'MISSING_ITEM',
+      items: [],
+      ...patch,
+    });
+    const { unmount } = renderWithProviders(<MessageCards cards={[refund({ refund_id: 'rfd_a', vertical: 'FOOD' })]} />, { lang: 'id' });
+    expect(screen.getByText('Menu kurang')).toBeInTheDocument();
+    unmount();
+    renderWithProviders(
+      <MessageCards
+        cards={[
+          refund({ refund_id: 'rfd_b' }),
+          {
+            kind: 'order',
+            order_id: 'ORD-6000001',
+            vertical: 'FOOD',
+            merchant: 'Ayam Geprek Juara',
+            merchant_badge: null,
+            status: 'SHIPPED',
+            status_label: 'Pesanan sedang diantar',
+            total: 42000,
+            items: [],
+            subtotal: 32000,
+            delivery_fee: 8000,
+            service_fee: 2000,
+            discount: 0,
+            shipping_discount: 0,
+            eta_at: '2026-09-27T08:00:00+00:00',
+            eta_minutes: 0,
+            delivered_at: null,
+            courier: null,
+            driver: null,
+            timeline: [],
+          },
+        ]}
+      />,
+      { lang: 'id' },
+    );
+    expect(within(screen.getByRole('article', { name: 'Refund' })).getByText('Menu kurang')).toBeInTheDocument();
+    // an ETA that is due (or already passed) shows the time only, never 'sekitar 0 menit lagi'
+    expect(within(screen.getByRole('article', { name: 'Pesanan ORD-6000001' })).getByText('15.00 WIB')).toBeInTheDocument();
+  });
 });
 
 describe('SuggestedActions', () => {

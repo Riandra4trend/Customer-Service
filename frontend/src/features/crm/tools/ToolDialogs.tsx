@@ -51,9 +51,12 @@ import {
 import type { ToolName } from './toolSpecs';
 import styles from './Tools.module.css';
 
-/** Defaults from backend config (not exposed by any endpoint): used for hints only, the server decides. */
-export const AGENT_REFUND_LIMIT = 250_000;
-export const APPROVAL_LIMIT = 5_000_000;
+/**
+ * Defaults from backend config (`agent_refund_limit`, `supervisor_refund_limit` in app/config.py; not exposed by any
+ * endpoint): used for hints only, the server decides.
+ */
+export const AGENT_REFUND_LIMIT = 500_000;
+export const APPROVAL_LIMIT = 10_000_000;
 export const COMPENSATION_MIN = 1_000;
 export const COMPENSATION_MAX = 200_000;
 
