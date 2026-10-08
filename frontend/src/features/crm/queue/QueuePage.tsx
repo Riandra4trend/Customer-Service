@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
+import { isApiError } from '../../../lib/api';
 import { useAuth } from '../../../lib/auth';
 import { useNow } from '../../../lib/format';
 import { useLabels, useT } from '../../../lib/i18n';
@@ -7,7 +8,9 @@ import type { StaffCrmFrame } from '../../../lib/ws';
 import {
   Avatar,
   Badge,
+  Button,
   DataTable,
+  Drawer,
   EmptyState,
   ErrorState,
   IconButton,
@@ -24,38 +27,101 @@ import { useAgents, useQueueOverview, useQueueQuery } from '../api';
 import { crmMessages } from '../i18n';
 import { useCrmLabels } from '../labels';
 import { useCrmQueueLive, useRecentlyChanged } from '../live';
-import { firstName, isBreached, isCaseActive, isCaseReferenceQuery, plainPreview, sortQueue, viewItems, type QueueSort } from '../logic';
+import { firstName, isBreached, isCaseActive, plainPreview, rowVertical, sortQueue } from '../logic';
 import { rememberQueueLocation } from '../navigation';
-import { ConversationStatusBadge, PriorityBadge, SlaCountdown } from '../shared';
-import type { QueueItem, QueueView } from '../types';
+import { ConversationStatusBadge, CsatScore, PriorityBadge, SlaCountdown, VerticalBadge } from '../shared';
+import type { QueueItem, QueueResponse, QueueView } from '../types';
+import { useMediaQuery } from '../useMediaQuery';
+import {
+  ATTENTION_VIEWS,
+  baseTotal,
+  canonicalQueueSearch,
+  clearRefinements,
+  countRefinements,
+  hasRefinements,
+  MORE_KEYS,
+  parseQueueParams,
+  refinementOfParam,
+  removeRefinement,
+  STATUS_VIEWS,
+  toQueueParams,
+  toQueueQuery,
+  VIEWS,
+  type QueueFilters,
+  type QueueSort,
+} from './filters';
+import { ActiveChips, RefineFilters } from './RefineFilters';
 import { SectionNav } from './SectionNav';
 import styles from './Queue.module.css';
-import { ATTENTION_VIEWS, isQueueView, parseView, QUEUE_VIEWS, serverFilterOf, STATUS_VIEWS } from './views';
 
 const SEARCH_DEBOUNCE_MS = 300;
 
-function useViewLabel() {
-  const t = useT(crmMessages);
-  const labels = useLabels();
-  return useCallback((view: QueueView) => (isQueueView(view) ? labels.queue(view) : t(`filter.${view}`)), [t, labels]);
+type FilterUpdate = QueueFilters | ((current: QueueFilters) => QueueFilters);
+const MORE_KEY = 'cs.crm.moreFilters';
+
+/** Count per view from the overview (filter=all over the same period): server counts where they exist. */
+function viewCounts(overview: QueueResponse | undefined, meId: string | null): Partial<Record<QueueView, number>> {
+  if (!overview) return {};
+  return {
+    all: overview.total ?? overview.items.length,
+    waiting: overview.counts.waiting,
+    human_active: overview.counts.human_active,
+    ai_active: overview.counts.ai_active,
+    resolved: overview.items.filter((i) => i.status === 'RESOLVED' || i.status === 'CLOSED').length,
+    escalated: overview.counts.escalated,
+    sla_breached: overview.counts.sla_breached,
+    mine: meId ? overview.items.filter((i) => i.assigned_agent_id === meId).length : 0,
+  };
+}
+
+function readMoreOpen(): boolean {
+  try {
+    return window.sessionStorage.getItem(MORE_KEY) === '1';
+  } catch {
+    return false;
+  }
 }
 
 export function QueuePage() {
   const t = useT(crmMessages);
   const labels = useLabels();
   const crmLabels = useCrmLabels();
-  const viewLabel = useViewLabel();
-  const { user } = useAuth();
+  const { user, can } = useAuth();
+  const meId = user?.id ?? null;
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const view = parseView(params.get('view'));
-  const q = params.get('q') ?? '';
-  const sort: QueueSort = params.get('sort') === 'recent' ? 'recent' : 'urgency';
-  const now = useNow(30_000);
+  const filters = useMemo(() => parseQueueParams(params), [params]);
   const changed = useRecentlyChanged();
+  const now = useNow(30_000);
+  const phone = useMediaQuery('(max-width: 639px)');
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(readMoreOpen);
 
-  // Remember where the queue was, so the workspace's back link and queue pane return to the same view.
-  useEffect(() => rememberQueueLocation(params.toString()), [params]);
+  // Legacy or messy links (?view=refund, ?view=high_priority, unknown values) become the canonical URL once.
+  const canonical = canonicalQueueSearch(params.toString());
+  useEffect(() => {
+    if (canonical !== null) setParams(new URLSearchParams(canonical), { replace: true });
+  }, [canonical, setParams]);
+
+  // Remember where the queue was, so the workspace's back link and queue pane return to the same list.
+  useEffect(() => {
+    if (canonical === null) rememberQueueLocation(params.toString());
+  }, [params, canonical]);
+
+  // Updates build on the last committed filters, not on this render's: two quick clicks (or a click right
+  // after the search debounce) never overwrite each other while the URL change is still on its way.
+  const latest = useRef(filters);
+  useEffect(() => {
+    latest.current = filters;
+  }, [filters]);
+  const commit = useCallback(
+    (update: FilterUpdate, options: { replace?: boolean } = {}) => {
+      const next = typeof update === 'function' ? update(latest.current) : update;
+      latest.current = next;
+      setParams(toQueueParams(next), { replace: options.replace ?? false });
+    },
+    [setParams],
+  );
 
   const onFrame = useCallback(
     (frame: StaffCrmFrame) => {
@@ -72,57 +138,58 @@ export function QueuePage() {
   );
   const live = useCrmQueueLive(onFrame);
 
-  const overview = useQueueOverview();
-  const caseRefSearch = isCaseReferenceQuery(q);
-  const active = useQueueQuery(serverFilterOf(view), caseRefSearch ? '' : q);
+  const overview = useQueueOverview({ days: filters.days });
+  const query = useMemo(() => toQueueQuery(filters), [filters]);
+  const active = useQueueQuery(query);
   const agents = useAgents();
-  const agentNames = useMemo(() => new Map((agents.data ?? []).map((a) => [a.id, a.name])), [agents.data]);
+  const agentList = useMemo(() => agents.data ?? [], [agents.data]);
+  const agentNames = useMemo(() => new Map(agentList.map((a) => [a.id, a.name])), [agentList]);
 
-  const rows = useMemo(
-    () => (active.data ? sortQueue(viewItems(active.data.items, view, q, now), sort) : []),
-    [active.data, view, q, now, sort],
-  );
-  const breachedCount = useMemo(() => (overview.data ? overview.data.items.filter((i) => isBreached(i, now)).length : null), [overview.data, now]);
-  const waitingCount = overview.data?.counts.waiting ?? null;
+  // A stale link with a value the server rejects (400 invalid_filter): drop that refinement and carry on.
+  useEffect(() => {
+    const err = active.error;
+    if (!isApiError(err) || err.code !== 'invalid_filter' || Array.isArray(err.details)) return;
+    const key = refinementOfParam(String(err.details.param ?? ''));
+    if (key) commit((current) => removeRefinement(current, key), { replace: true });
+  }, [active.error, commit]);
 
-  const counts: Partial<Record<QueueView, number>> = overview.data
-    ? {
-        all: overview.data.items.length,
-        waiting: overview.data.counts.waiting,
-        human_active: overview.data.counts.human_active,
-        ai_active: overview.data.counts.ai_active,
-        escalated: overview.data.counts.escalated,
-        sla_breached: breachedCount ?? undefined,
-      }
-    : {};
-
-  const setParam = (key: string, value: string | null) => {
-    const next = new URLSearchParams(params);
-    if (value) next.set(key, value);
-    else next.delete(key);
-    setParams(next, { replace: key === 'q' });
-  };
+  const rows = useMemo(() => (active.data ? sortQueue(active.data.items, filters.sort) : []), [active.data, filters.sort]);
+  const counts = viewCounts(overview.data, meId);
+  const facets = active.data?.facets;
+  const total = active.data?.total ?? active.data?.items.length ?? null;
+  const base = baseTotal(facets);
+  const refinementCount = countRefinements(filters);
+  const viewLabel = (v: QueueView) => t(`filter.${v}`);
 
   // Search: typed text is local, the URL (and the request) follows after a short pause.
-  const [draft, setDraft] = useState(q);
-  const [draftFor, setDraftFor] = useState(q);
-  if (draftFor !== q) {
-    setDraftFor(q);
-    setDraft(q);
+  const [draft, setDraft] = useState(filters.q);
+  const [draftFor, setDraftFor] = useState(filters.q);
+  if (draftFor !== filters.q) {
+    setDraftFor(filters.q);
+    setDraft(filters.q);
   }
   useEffect(() => {
-    if (draft === q) return undefined;
-    const timer = window.setTimeout(() => {
-      const next = new URLSearchParams(params);
-      if (draft.trim()) next.set('q', draft.trim());
-      else next.delete('q');
-      setParams(next, { replace: true });
-    }, SEARCH_DEBOUNCE_MS);
+    if (draft.trim() === filters.q) return undefined;
+    const timer = window.setTimeout(() => commit((current) => ({ ...current, q: draft.trim().slice(0, 80) }), { replace: true }), SEARCH_DEBOUNCE_MS);
     return () => window.clearTimeout(timer);
-  }, [draft, q, params, setParams]);
+  }, [draft, filters.q, commit]);
+
+  const toggleMore = () =>
+    setMoreOpen((open) => {
+      try {
+        window.sessionStorage.setItem(MORE_KEY, open ? '0' : '1');
+      } catch {
+        // storage unavailable
+      }
+      return !open;
+    });
 
   const openRow = useCallback((item: QueueItem) => navigate(`/crm/c/${item.conversation_id}`), [navigate]);
   const socketDown = live.state === 'reconnecting' || live.state === 'closed';
+  const breachedCount = overview.data?.counts.sla_breached ?? null;
+  const waitingCount = overview.data?.counts.waiting ?? null;
+  // The overview with more than the visible view open when "More filters" holds active choices.
+  const showMore = moreOpen || countRefinements(filters, MORE_KEYS) > 0;
 
   const columns: Column<QueueItem>[] = [
     {
@@ -130,9 +197,11 @@ export function QueuePage() {
       header: t('col.customer'),
       mobileLabel: '',
       rowHeader: true,
+      className: styles.customerCol,
       cell: (item) => {
-        const mine = !!user && item.assigned_agent_id === user.id;
+        const mine = !!meId && item.assigned_agent_id === meId;
         const preview = plainPreview(item.last_message);
+        const vertical = rowVertical(item);
         return (
           <div className={styles.who}>
             <Avatar name={item.customer.name} size="sm" />
@@ -143,8 +212,10 @@ export function QueuePage() {
                 </Link>
                 {mine ? <Badge tone="brand">{t('row.mine')}</Badge> : null}
                 {changed.has(item.conversation_id) ? <span className={styles.changedDot} title={t('row.changed')} aria-hidden="true" /> : null}
+                <Timestamp value={item.last_activity_at} className={styles.rowTime} />
               </div>
               <p className={styles.preview}>
+                {vertical ? <VerticalBadge vertical={vertical} className={styles.rowVertical} /> : null}
                 {item.intent ? <span className={styles.intent}>{crmLabels.intent(item.intent)}</span> : null}
                 <span className={styles.previewText}>{preview || t('row.noMessage')}</span>
               </p>
@@ -153,7 +224,7 @@ export function QueuePage() {
                 {item.case && isCaseActive(item.case) ? <PriorityBadge priority={item.priority} /> : null}
                 {item.case ? <span className="mono">{item.case.reference}</span> : null}
                 <SlaCountdown sla={item.case} />
-                <Timestamp value={item.last_activity_at} className={styles.muted} />
+                {typeof item.csat_score === 'number' ? <CsatScore score={item.csat_score} /> : null}
               </div>
             </div>
           </div>
@@ -163,14 +234,17 @@ export function QueuePage() {
     {
       id: 'case',
       header: t('col.case'),
-      className: styles.desktopCol,
-      width: '150px',
+      className: cx(styles.desktopCol, styles.caseCol),
       cell: (item) =>
         item.case ? (
           <div className={styles.caseCell}>
             <span className={cx('mono', styles.caseRef)}>{item.case.reference}</span>
             <span className={styles.muted}>{labels.queue(item.case.queue)}</span>
-            {isCaseActive(item.case) ? <PriorityBadge priority={item.priority} /> : <span className={styles.muted}>{t('row.caseStatus', { status: labels.caseStatus(item.case.status).toLowerCase() })}</span>}
+            {isCaseActive(item.case) ? (
+              <PriorityBadge priority={item.priority} />
+            ) : (
+              <span className={styles.muted}>{t('row.caseStatus', { status: labels.caseStatus(item.case.status).toLowerCase() })}</span>
+            )}
           </div>
         ) : (
           <span className={styles.muted}>{t('row.noCase')}</span>
@@ -179,21 +253,21 @@ export function QueuePage() {
     {
       id: 'status',
       header: t('col.status'),
-      className: styles.desktopCol,
-      width: '170px',
+      className: cx(styles.desktopCol, styles.statusCol),
       cell: (item) => {
         const owner = item.assigned_agent_id;
         const ownerText = !owner
           ? item.status === 'AI_ACTIVE' || item.status === 'RESOLVED' || item.status === 'CLOSED'
             ? null
             : t('row.unassigned')
-          : owner === user?.id
+          : owner === meId
             ? t('ws.meta.withYou')
             : t('row.with', { name: firstName(agentNames.get(owner)) || t('row.otherStaff') });
         return (
           <div className={styles.statusCell}>
             <ConversationStatusBadge status={item.status} />
             {ownerText ? <span className={styles.muted}>{ownerText}</span> : null}
+            {typeof item.csat_score === 'number' ? <CsatScore score={item.csat_score} /> : null}
           </div>
         );
       },
@@ -201,45 +275,71 @@ export function QueuePage() {
     {
       id: 'sla',
       header: t('col.sla'),
-      className: styles.desktopCol,
-      width: '140px',
+      className: cx(styles.desktopCol, styles.slaCol),
       cell: (item) => <SlaCountdown sla={item.case} />,
-    },
-    {
-      id: 'activity',
-      header: t('col.activity'),
-      className: styles.desktopCol,
-      width: '110px',
-      cell: (item) => <Timestamp value={item.last_activity_at} className={styles.muted} />,
     },
   ];
 
+  const clearAll = () => {
+    setDraft('');
+    commit((current) => ({ ...clearRefinements(current), q: '' }));
+  };
+
   const emptyState = (() => {
-    if (q) {
-      return <EmptyState icon="search" title={t('empty.search.title', { q })} body={t('empty.search.body')} />;
+    if (hasRefinements(filters) || filters.q) {
+      return (
+        <EmptyState
+          icon="search"
+          title={filters.q && !hasRefinements(filters) ? t('empty.search.title', { q: filters.q }) : t('empty.filtered.title')}
+          body={filters.q && !hasRefinements(filters) ? t('empty.search.body') : t('empty.filtered.body')}
+          action={
+            <Button icon="close" onClick={clearAll}>
+              {filters.q && hasRefinements(filters) ? t('filter.clearAll') : hasRefinements(filters) ? t('filter.clear') : t('search.clear')}
+            </Button>
+          }
+        />
+      );
     }
     const showAll =
-      view === 'all' ? undefined : (
+      filters.view === 'all' ? undefined : (
         <Link to="/crm" className={styles.textLink}>
           {t('empty.showAll')}
         </Link>
       );
-    if (isQueueView(view)) {
-      return <EmptyState icon="inbox" title={t('empty.queue.title', { queue: labels.queue(view) })} body={t('empty.body')} action={showAll} />;
-    }
     const bodies: Partial<Record<QueueView, string>> = {
-      all: t('empty.all.body'),
+      all: t('empty.all.body', { days: filters.days }),
       waiting: t('empty.waiting.body'),
       mine: t('empty.mine.body'),
       sla_breached: t('empty.sla_breached.body'),
     };
-    return <EmptyState icon="inbox" title={t(`empty.${view}.title`)} body={bodies[view] ?? t('empty.body')} action={showAll} />;
+    return <EmptyState icon="inbox" title={t(`empty.${filters.view}.title`, { days: filters.days })} body={bodies[filters.view] ?? t('empty.body')} action={showAll} />;
   })();
 
-  const filterOptions = [...STATUS_VIEWS, ...ATTENTION_VIEWS, ...QUEUE_VIEWS].map((v) => ({
+  const viewOptions = VIEWS.map((v) => ({
     value: v,
     label: counts[v] !== undefined ? t('filter.withCount', { label: viewLabel(v), count: counts[v] }) : viewLabel(v),
   }));
+
+  const summary =
+    total === null
+      ? null
+      : refinementCount > 0 && base !== null
+        ? t('summary.filtered', { shown: total, total: base })
+        : t('summary.count', { count: total });
+
+  const refine = (layout: 'bar' | 'sheet') => (
+    <RefineFilters
+      filters={filters}
+      facets={facets ?? overview.data?.facets}
+      agents={agentList}
+      meId={meId}
+      canBeMine={can('crm:takeover')}
+      onChange={commit}
+      moreOpen={showMore}
+      onMoreToggle={toggleMore}
+      layout={layout}
+    />
+  );
 
   return (
     <div className={styles.page}>
@@ -282,29 +382,28 @@ export function QueuePage() {
             [
               ['filter.group.status', STATUS_VIEWS],
               ['filter.group.attention', ATTENTION_VIEWS],
-              ['filter.group.queues', QUEUE_VIEWS],
             ] as const
           ).map(([groupKey, views]) => (
             <div key={groupKey} className={styles.railGroup}>
               <h2 className={styles.railTitle}>{t(groupKey)}</h2>
               <ul className={styles.railList}>
-                {views.map((v) => {
+                {views.map((v: QueueView) => {
                   const count = counts[v];
                   const tone = v === 'waiting' && count ? 'attention' : v === 'sla_breached' && count ? 'danger' : 'neutral';
-                  const next = new URLSearchParams(params);
-                  if (v === 'all') next.delete('view');
-                  else next.set('view', v);
-                  const qs = next.toString();
+                  const qs = toQueueParams({ ...filters, view: v }).toString();
                   return (
                     <li key={v}>
-                      <Link
-                        to={qs ? `/crm?${qs}` : '/crm'}
-                        className={styles.railLink}
-                        aria-current={view === v ? 'page' : undefined}
-                      >
+                      <Link to={qs ? `/crm?${qs}` : '/crm'} className={styles.railLink} aria-current={filters.view === v ? 'page' : undefined}>
                         <span className={styles.railLabel}>{viewLabel(v)}</span>
                         {count !== undefined ? (
-                          <span className={cx(styles.railCount, tone === 'attention' && styles.railCountAttention, tone === 'danger' && styles.railCountDanger)}>
+                          <span
+                            className={cx(
+                              styles.railCount,
+                              count === 0 && styles.railCountZero,
+                              tone === 'attention' && styles.railCountAttention,
+                              tone === 'danger' && styles.railCountDanger,
+                            )}
+                          >
                             {count}
                           </span>
                         ) : null}
@@ -325,6 +424,7 @@ export function QueuePage() {
               type="search"
               startIcon="search"
               placeholder={t('search.placeholder')}
+              title={t('search.hint')}
               maxLength={80}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
@@ -338,7 +438,7 @@ export function QueuePage() {
                     tooltip={false}
                     onClick={() => {
                       setDraft('');
-                      setParam('q', null);
+                      commit((current) => ({ ...current, q: '' }), { replace: true });
                     }}
                   />
                 ) : undefined
@@ -347,16 +447,24 @@ export function QueuePage() {
             <Select
               label={t('filter.label')}
               hideLabel
-              options={filterOptions}
-              value={view}
-              onChange={(e) => setParam('view', e.target.value === 'all' ? null : e.target.value)}
+              options={viewOptions}
+              value={filters.view}
+              onChange={(e) => {
+                const view = e.target.value as QueueView;
+                commit((current) => ({ ...current, view }));
+              }}
               fieldClassName={styles.viewSelect}
             />
-            <SegmentedControl
+            {phone ? (
+              <Button icon="filter" onClick={() => setSheetOpen(true)} className={styles.filterButton} aria-haspopup="dialog">
+                {refinementCount ? t('filter.buttonCount', { count: refinementCount }) : t('filter.button')}
+              </Button>
+            ) : null}
+            <SegmentedControl<QueueSort>
               legend={t('sort.label')}
               hideLegend
-              value={sort}
-              onChange={(v) => setParam('sort', v === 'urgency' ? null : v)}
+              value={filters.sort}
+              onChange={(v) => commit((current) => ({ ...current, sort: v }), { replace: true })}
               options={[
                 { value: 'urgency', label: t('sort.urgency') },
                 { value: 'recent', label: t('sort.recent') },
@@ -364,14 +472,28 @@ export function QueuePage() {
               className={styles.sort}
             />
           </div>
-          {caseRefSearch ? <p className={styles.hint}>{t('search.caseHint')}</p> : null}
 
-          <div className={styles.tableWrap}>
+          {phone ? null : (
+            <section className={styles.refineSection} aria-label={t('filter.section')}>
+              {refine('bar')}
+            </section>
+          )}
+
+          <div className={styles.resultBar}>
+            <ActiveChips filters={filters} agents={agentList} meId={meId} onChange={commit} />
+            <p className={styles.summary} aria-live="polite" aria-atomic="true">
+              {summary}
+              {active.data?.total !== undefined && active.data.total > active.data.items.length ? ` ${t('summary.capped', { count: active.data.items.length })}` : null}
+              {active.isPlaceholderData ? <span className="visually-hidden"> {t('summary.loading')}</span> : null}
+            </p>
+          </div>
+
+          <div className={cx(styles.tableWrap, active.isPlaceholderData && styles.tableStale)} aria-busy={active.isPlaceholderData || undefined}>
             {active.isError && !active.data ? (
               <ErrorState error={active.error} title={t('queue.error')} onRetry={() => void active.refetch()} retrying={active.isFetching} />
             ) : (
               <DataTable
-                caption={t('table.caption', { view: viewLabel(view) })}
+                caption={t('table.caption', { view: viewLabel(filters.view) })}
                 columns={columns}
                 rows={rows}
                 getRowId={(r) => r.conversation_id}
@@ -392,10 +514,30 @@ export function QueuePage() {
             )}
           </div>
           <p className={styles.footnote}>
-            {t('queue.cap')} <span className={styles.keys}>{t('queue.keys')}</span>
+            {t('queue.cap', { days: filters.days })} <span className={styles.keys}>{t('queue.keys')}</span>
           </p>
         </div>
       </div>
+
+      {phone ? (
+        <Drawer
+          open={sheetOpen}
+          onClose={() => setSheetOpen(false)}
+          title={t('filter.sheetTitle')}
+          footer={
+            <div className={styles.sheetFooter}>
+              <Button variant="ghost" onClick={() => commit(clearRefinements)} disabled={refinementCount === 0}>
+                {t('filter.clear')}
+              </Button>
+              <Button variant="primary" onClick={() => setSheetOpen(false)}>
+                {total === null ? t('filter.show') : t('filter.showCount', { count: total })}
+              </Button>
+            </div>
+          }
+        >
+          {refine('sheet')}
+        </Drawer>
+      ) : null}
     </div>
   );
 }

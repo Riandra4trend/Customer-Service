@@ -5,7 +5,8 @@
 import { ACTIVE_CASE_STATUSES, IN_FLIGHT_MESSAGE_STATES, OPEN_CONVERSATION_STATUSES } from '../../lib/api';
 import type { CaseStatus, ChatMessage, ConversationStatus, PersistedConversationEvent } from '../../lib/api';
 import { parseApiDate } from '../../lib/format';
-import type { CaseNote, ConversationDetail, CrmCase, QueueItem, QueueView, TimelineEvent } from './types';
+import type { QueueSort } from './queue/filters';
+import type { CaseNote, ConversationDetail, CrmCase, QueueItem, TimelineEvent } from './types';
 
 // ------------------------------------------------------------------------------------------------
 // Cases and SLA
@@ -55,6 +56,29 @@ export function clockText(ms: number): string {
   const m = Math.floor(total / 60);
   const s = total % 60;
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+/**
+ * Short duration for one-line chips: "12:04" under an hour (a live countdown; `clock: false` gives "12m"
+ * instead, e.g. for time overdue, where "12:04" would read like a time of day), "3j 51m" / "3h 51m" under a
+ * day, "10h 2j" / "10d 2h" beyond (id: hari/jam/menit, en: d/h/m).
+ */
+export function compactDuration(ms: number, lang: 'id' | 'en', { clock = true }: { clock?: boolean } = {}): string {
+  const minutes = Math.floor(Math.abs(ms) / 60_000);
+  const u = lang === 'id' ? { d: 'h', h: 'j', m: 'm' } : { d: 'd', h: 'h', m: 'm' };
+  if (minutes < 60) return clock ? clockText(ms) : `${Math.max(1, minutes)}${u.m}`;
+  const days = Math.floor(minutes / 1440);
+  const hours = Math.floor((minutes % 1440) / 60);
+  if (days > 0) return hours ? `${days}${u.d} ${hours}${u.h}` : `${days}${u.d}`;
+  const mins = minutes % 60;
+  return mins ? `${hours}${u.h} ${mins}${u.m}` : `${hours}${u.h}`;
+}
+
+/** Angry is red, frustrated or negative amber (someone should look), the rest neutral. */
+export function sentimentTone(sentiment: string | null | undefined): 'danger' | 'attention' | 'neutral' {
+  if (sentiment === 'angry') return 'danger';
+  if (sentiment === 'frustrated' || sentiment === 'negative') return 'attention';
+  return 'neutral';
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -195,23 +219,11 @@ export function applyConversationEvents(detail: ConversationDetail, events: read
 }
 
 // ------------------------------------------------------------------------------------------------
-// Queue views
+// Queue rows
 // ------------------------------------------------------------------------------------------------
-/** Case references are not searchable server-side (contract 1 row 1): matched locally instead. */
-export function isCaseReferenceQuery(q: string): boolean {
-  return /^cs-?[0-9a-z]*$/i.test(q.trim()) && q.trim().length >= 3;
-}
-
-export function matchesCaseReference(item: QueueItem, q: string): boolean {
-  const needle = q.trim().toUpperCase().replace(/^CS-?/, '');
-  return !!item.case && item.case.reference.toUpperCase().replace(/^CS-/, '').startsWith(needle);
-}
-
 export function isBreached(item: QueueItem, now: number): boolean {
   return slaInfo(item.case, now).tone === 'breached';
 }
-
-export type QueueSort = 'urgency' | 'recent';
 
 /** Server order is urgency order (active cases by priority then SLA, then recent activity); keep it. */
 export function sortQueue(items: readonly QueueItem[], sort: QueueSort): QueueItem[] {
@@ -219,12 +231,18 @@ export function sortQueue(items: readonly QueueItem[], sort: QueueSort): QueueIt
   return [...items].sort((a, b) => parseApiDate(b.last_activity_at).getTime() - parseApiDate(a.last_activity_at).getTime());
 }
 
-/** Rows for a view: server filter results, plus the client-side views (SLA breached, case reference). */
-export function viewItems(items: readonly QueueItem[], view: QueueView, q: string, now: number): QueueItem[] {
-  let rows = [...items];
-  if (view === 'sla_breached') rows = rows.filter((i) => isBreached(i, now));
-  if (q && isCaseReferenceQuery(q)) rows = rows.filter((i) => matchesCaseReference(i, q));
-  return rows;
+/** MARKET, FOOD, or null when no order is involved. A missing vertical on an order row means MARKET. */
+export function rowVertical(item: Pick<QueueItem, 'vertical' | 'order_id' | 'case'>): 'MARKET' | 'FOOD' | null {
+  const v = (item.vertical ?? '').toUpperCase();
+  if (v === 'FOOD') return 'FOOD';
+  if (v === 'MARKET') return 'MARKET';
+  if (v === 'NONE') return null;
+  return item.order_id || item.case?.order_id ? 'MARKET' : null;
+}
+
+/** Any vertical value (order detail, customer rows) -> MARKET | FOOD; missing or unknown means MARKET. */
+export function verticalOf(value: string | null | undefined): 'MARKET' | 'FOOD' {
+  return (value ?? '').toUpperCase() === 'FOOD' ? 'FOOD' : 'MARKET';
 }
 
 // ------------------------------------------------------------------------------------------------

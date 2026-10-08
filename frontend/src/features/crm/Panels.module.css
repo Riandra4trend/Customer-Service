@@ -830,3 +830,187 @@ p.subtle {
     transition: none;
   }
 }
+
+/* ---- Order drawer (vertical-aware) ---- */
+.merchantLine {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+}
+
+.merchantName {
+  font-weight: var(--weight-semibold);
+}
+
+.merchantLine > .subtle {
+  flex-basis: 100%;
+}
+
+/* Claim windows and policy versions under the summary. */
+.policyLine {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+  font-size: var(--text-sm);
+}
+
+.policyLine dt {
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+}
+
+.policyLine dd {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.itemName {
+  display: block;
+  font-weight: var(--weight-medium);
+}
+
+.itemNote {
+  display: block;
+  margin-top: 2px;
+  color: var(--color-ink);
+  font-size: var(--text-xs);
+  font-style: italic;
+  font-weight: var(--weight-regular);
+}
+
+.claimedBadge {
+  margin-top: var(--space-1);
+}
+
+.refundReason {
+  font-weight: var(--weight-semibold);
+}
+
+.copyLine {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* Licence plate, as printed on the vehicle. */
+.plate {
+  display: inline-block;
+  margin-left: var(--space-2);
+  padding: 0 6px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+/* ---- Customer 360: orders and stats per service ---- */
+.verticalStats {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.verticalStats th,
+.verticalStats td {
+  padding: var(--space-1) 0;
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+}
+
+.verticalStats thead th {
+  color: var(--color-ink);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  text-align: right;
+}
+
+.verticalStats tbody th {
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+}
+
+.verticalStats td + td,
+.verticalStats th + th {
+  padding-left: var(--space-3);
+}
+
+.verticalHead {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.orderIcon {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-sunken);
+  color: var(--color-ink-muted);
+}
+
+.orderTitle {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.rowButtonCurrent {
+  background: var(--color-brand-subtle);
+}
+
+.orderTitle > :last-child:not(:first-child) {
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-raised);
+  color: var(--color-brand);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+}
+
+.orderField {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+/* ---- CSAT ---- */
+.csatBlock {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
+
+.csatQuote {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid var(--color-border-strong);
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+  font-style: italic;
+  overflow-wrap: anywhere;
+}
+
+/* ---- Assist: waiting for the model ---- */
+.assistWaiting {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}

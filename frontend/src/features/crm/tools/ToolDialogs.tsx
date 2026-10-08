@@ -8,10 +8,10 @@ import { describeError, type RefundReason } from '../../../lib/api';
 import { formatRupiah } from '../../../lib/format';
 import { useLang, useT } from '../../../lib/i18n';
 import { Button, Dialog, Money, RadioGroup, TextArea, TextField } from '../../../ui';
-import { usePendingRefunds } from '../api';
+import { useOrderDetail, usePendingRefunds } from '../api';
 import { crmMessages } from '../i18n';
 import { useCrmLabels } from '../labels';
-import { newClientId } from '../logic';
+import { newClientId, verticalOf } from '../logic';
 import { useRunTool } from '../mutations';
 import { Notice } from '../shared';
 import type {
@@ -27,7 +27,16 @@ import type {
   RefundDecision,
   ToolArgs,
 } from '../types';
-import { AmountInput, ItemsPicker, OrderSelect, ReasonSelect } from './fields';
+import {
+  AmountInput,
+  ClaimItemsPicker,
+  isItemReason,
+  OrderSelect,
+  ReasonSelect,
+  selectionSummary,
+  selectionToItems,
+  type ClaimSelection,
+} from './fields';
 import {
   CancellationView,
   CancelResultView,
@@ -53,6 +62,8 @@ export interface ToolContext {
   customerId: string;
   /** case.order_id || conversation.current_order_id */
   orderId: string | null;
+  /** Service of that order (null while unknown): labels follow it (toko vs restoran). */
+  vertical: 'MARKET' | 'FOOD' | null;
   can: ConversationPermissions;
   meId: string | null;
   /** The customer attached a photo somewhere in the conversation (staff checks never carry it). */
@@ -150,6 +161,13 @@ function KeyLine({ value }: { value: string }) {
   );
 }
 
+/** Service of the order picked in a dialog (the conversation's order until the agent picks another). */
+function useDialogVertical(orderId: string, ctx: ToolContext): 'MARKET' | 'FOOD' | null {
+  const order = useOrderDetail(orderId || null);
+  if (order.data) return verticalOf(order.data.vertical);
+  return orderId && orderId === ctx.orderId ? ctx.vertical : null;
+}
+
 // ================================================================================================
 // Read-only checks
 // ================================================================================================
@@ -158,6 +176,7 @@ function OrderCheckDialog({ ctx, onClose, tool, onSwitch }: DialogProps & { tool
   const call = useToolCall(ctx.conversationId);
   const [orderId, setOrderId] = useState(ctx.orderId ?? '');
   const [orderError, setOrderError] = useState<string | null>(null);
+  const vertical = useDialogVertical(orderId, ctx);
 
   const run = () => {
     if (!orderId) {
@@ -198,9 +217,9 @@ function OrderCheckDialog({ ctx, onClose, tool, onSwitch }: DialogProps & { tool
       {res ? (
         <div className={styles.result} aria-live="polite">
           {res.ok ? null : <OutcomeBanner response={res} />}
-          {res.ok && data && tool === 'check_cancellation' ? <CancellationView decision={data as unknown as CancellationDecision} /> : null}
-          {res.ok && data && tool === 'get_delivery_tracking' ? <TrackingView data={data as unknown as DeliveryTracking} /> : null}
-          {res.ok && data && tool === 'get_payment' ? <PaymentsView data={data as unknown as PaymentLookup} /> : null}
+          {res.ok && data && tool === 'check_cancellation' ? <CancellationView decision={data as unknown as CancellationDecision} vertical={vertical} /> : null}
+          {res.ok && data && tool === 'get_delivery_tracking' ? <TrackingView data={data as unknown as DeliveryTracking} vertical={vertical} /> : null}
+          {res.ok && data && tool === 'get_payment' ? <PaymentsView data={data as unknown as PaymentLookup} vertical={vertical} /> : null}
           {res.ok && data && tool === 'verify_duplicate_payment' ? (
             <DuplicateView
               data={data as unknown as DuplicateCheck}
@@ -222,14 +241,16 @@ function EligibilityCheckDialog({ ctx, onClose }: DialogProps) {
   const call = useToolCall(ctx.conversationId);
   const [orderId, setOrderId] = useState(ctx.orderId ?? '');
   const [reason, setReason] = useState<RefundReason | ''>('');
-  const [items, setItems] = useState<string[]>([]);
+  const [selection, setSelection] = useState<ClaimSelection>({});
   const [errors, setErrors] = useState<{ order?: string; reason?: string }>({});
+  const vertical = useDialogVertical(orderId, ctx);
+  const items = reason && isItemReason(reason) ? selectionToItems(selection) : [];
 
   const run = () => {
     const next = { order: orderId ? undefined : t('tool.needsOrder'), reason: reason ? undefined : t('validation.required') };
     setErrors(next);
     if (next.order || next.reason) return;
-    void call.exec('check_refund_eligibility', { order_id: orderId, reason_code: reason, item_names: items.length ? items : undefined });
+    void call.exec('check_refund_eligibility', { order_id: orderId, reason_code: reason, items: items.length ? items : undefined });
   };
   const res = call.response;
   return (
@@ -253,23 +274,37 @@ function EligibilityCheckDialog({ ctx, onClose }: DialogProps) {
         value={orderId}
         onChange={(v) => {
           setOrderId(v);
-          setItems([]);
+          setSelection({});
           call.reset();
         }}
         error={errors.order}
       />
       <ReasonSelect
         value={reason}
+        vertical={vertical}
         onChange={(v) => {
           setReason(v);
           call.reset();
         }}
         error={errors.reason}
       />
-      {orderId ? <ItemsPicker orderId={orderId} value={items} onChange={setItems} /> : null}
+      {orderId && reason && isItemReason(reason) ? (
+        <ClaimItemsPicker
+          orderId={orderId}
+          value={selection}
+          onChange={(next) => {
+            setSelection(next);
+            call.reset();
+          }}
+        />
+      ) : null}
       {res ? (
         <div className={styles.result} aria-live="polite">
-          {res.ok ? <EligibilityView decision={res.data as unknown as RefundDecision} customerSentPhoto={ctx.customerSentPhoto} /> : <OutcomeBanner response={res} />}
+          {res.ok ? (
+            <EligibilityView decision={res.data as unknown as RefundDecision} customerSentPhoto={ctx.customerSentPhoto} vertical={vertical} />
+          ) : (
+            <OutcomeBanner response={res} />
+          )}
         </div>
       ) : null}
     </Frame>
@@ -350,21 +385,30 @@ function RefundDialog({ ctx, onClose }: DialogProps) {
   const [step, setStep] = useState<Step>('form');
   const [orderId, setOrderId] = useState(ctx.orderId ?? '');
   const [reason, setReason] = useState<RefundReason | ''>('');
-  const [items, setItems] = useState<string[]>([]);
+  const [selection, setSelection] = useState<ClaimSelection>({});
   const [amount, setAmount] = useState<number | null>(null);
   const [description, setDescription] = useState('');
   const [errors, setErrors] = useState<{ order?: string; reason?: string; amount?: string; items?: string }>({});
+  const order = useOrderDetail(orderId || null);
+  const vertical = useDialogVertical(orderId, ctx);
+  const itemReason = !!reason && isItemReason(reason);
+  const items = itemReason ? selectionToItems(selection) : [];
+  const itemLines = itemReason ? selectionSummary(selection, order.data?.items ?? []) : [];
 
   const decision = check.response?.ok ? (check.response.data as unknown as RefundDecision) : null;
   const needsItems = decision?.decision_code === 'NEEDS_ITEM_SELECTION';
-  const canProceed = !!decision && (decision.eligible || ctx.can.override);
+  const canProceed = !!decision && (decision.eligible || ctx.can.override) && !needsItems;
   const maxHint = decision && decision.max_amount > 0 ? decision.max_amount : null;
 
   const runCheck = async () => {
-    const next = { order: orderId ? undefined : t('tool.needsOrder'), reason: reason ? undefined : t('validation.required') };
+    const next = {
+      order: orderId ? undefined : t('tool.needsOrder'),
+      reason: reason ? undefined : t('validation.required'),
+      items: itemReason && (order.data?.items.length ?? 0) > 1 && items.length === 0 ? t('tool.needsItems') : undefined,
+    };
     setErrors(next);
-    if (next.order || next.reason) return;
-    const res = await check.exec('check_refund_eligibility', { order_id: orderId, reason_code: reason, item_names: items.length ? items : undefined });
+    if (next.order || next.reason || next.items) return;
+    const res = await check.exec('check_refund_eligibility', { order_id: orderId, reason_code: reason, items: items.length ? items : undefined });
     if (res?.ok) {
       const d = res.data as unknown as RefundDecision;
       setAmount(d.max_amount > 0 ? d.max_amount : null);
@@ -380,7 +424,7 @@ function RefundDialog({ ctx, onClose }: DialogProps) {
     const next: typeof errors = {};
     if (!amount || amount < 1) next.amount = t('field.amountInvalid');
     else if (decision && amount > decision.facts.order_total) next.amount = t('field.amountRange', { min: formatRupiah(1), max: formatRupiah(decision.facts.order_total) });
-    if (needsItems && items.length === 0) next.items = t('tool.needsItems');
+    if (needsItems) next.items = t('tool.needsItems');
     setErrors(next);
     if (Object.keys(next).length) return;
     setStep('confirm');
@@ -390,7 +434,7 @@ function RefundDialog({ ctx, onClose }: DialogProps) {
     const res = await act.exec('create_refund_request', {
       order_id: orderId,
       reason_code: reason,
-      item_names: items.length ? items : undefined,
+      items: items.length ? items : undefined,
       description: description.trim() || undefined,
       amount: amount ?? undefined,
       idempotency_key: key,
@@ -429,31 +473,40 @@ function RefundDialog({ ctx, onClose }: DialogProps) {
             value={orderId}
             onChange={(v) => {
               setOrderId(v);
-              setItems([]);
+              setSelection({});
               resetCheck();
             }}
             error={errors.order}
           />
           <ReasonSelect
             value={reason}
+            vertical={vertical}
             onChange={(v) => {
               setReason(v);
               resetCheck();
             }}
             error={errors.reason}
           />
-          {needsItems || items.length > 0 ? (
-            <ItemsPicker orderId={orderId} value={items} onChange={setItems} error={errors.items} />
+          {orderId && itemReason ? (
+            <ClaimItemsPicker
+              orderId={orderId}
+              value={selection}
+              onChange={(next) => {
+                setSelection(next);
+                resetCheck();
+              }}
+              error={errors.items}
+            />
           ) : null}
           <div>
             <Button icon="search" onClick={() => void runCheck()} loading={check.busy}>
-              {decision && needsItems ? t('tool.recheck') : t('tool.checkFirst')}
+              {check.response ? t('tool.recheck') : t('tool.checkFirst')}
             </Button>
           </div>
           {!decision && !check.response ? <p className={styles.subtle}>{t('tool.checkRequired')}</p> : null}
           {check.response && !check.response.ok ? <OutcomeBanner response={check.response} /> : null}
-          {decision ? <EligibilityView decision={decision} customerSentPhoto={ctx.customerSentPhoto} /> : null}
-          {decision && needsItems && items.length === 0 ? <Notice tone="attention" icon="info">{t('tool.needsItems')}</Notice> : null}
+          {decision ? <EligibilityView decision={decision} customerSentPhoto={ctx.customerSentPhoto} vertical={vertical} /> : null}
+          {decision && needsItems ? <Notice tone="attention" icon="info">{t('tool.needsItems')}</Notice> : null}
           {canProceed ? (
             <>
               <AmountInput
@@ -479,8 +532,19 @@ function RefundDialog({ ctx, onClose }: DialogProps) {
           <Summary
             rows={[
               [t('tool.summary.order'), <span className="mono">{orderId}</span>],
-              [t('tool.summary.reason'), reason ? crm.refundReason(reason) : '-'],
-              ...(items.length ? ([[t('tool.summary.items'), items.join(', ')]] as [string, ReactNode][]) : []),
+              [t('tool.summary.reason'), reason ? crm.refundReason(reason, vertical) : '-'],
+              ...(itemLines.length
+                ? ([
+                    [
+                      t('tool.summary.items'),
+                      <ul className={styles.summaryLines}>
+                        {itemLines.map((line) => (
+                          <li key={line}>{line}</li>
+                        ))}
+                      </ul>,
+                    ],
+                  ] as [string, ReactNode][])
+                : []),
               [t('tool.summary.amount'), <Money amount={amount} />],
               ...(description.trim() ? ([[t('field.description'), description.trim()]] as [string, ReactNode][]) : []),
             ]}
@@ -509,6 +573,7 @@ function CancelDialog({ ctx, onClose }: DialogProps) {
   const [orderId, setOrderId] = useState(ctx.orderId ?? '');
   const [reason, setReason] = useState(() => t('field.cancelReasonDefault'));
   const [orderError, setOrderError] = useState<string | null>(null);
+  const vertical = useDialogVertical(orderId, ctx);
 
   const decision = check.response?.ok ? (check.response.data as unknown as CancellationDecision) : null;
   const canProceed = !!decision && (decision.allowed || ctx.can.override || decision.decision_code === 'ALREADY_CANCELLED');
@@ -569,7 +634,7 @@ function CancelDialog({ ctx, onClose }: DialogProps) {
             </Button>
           </div>
           {check.response && !check.response.ok ? <OutcomeBanner response={check.response} /> : null}
-          {decision ? <CancellationView decision={decision} /> : null}
+          {decision ? <CancellationView decision={decision} vertical={vertical} /> : null}
           {decision && !decision.allowed && ctx.can.override ? <Notice icon="shield">{t('tool.override')}</Notice> : null}
         </>
       ) : null}
@@ -591,7 +656,7 @@ function CancelDialog({ ctx, onClose }: DialogProps) {
         <div className={styles.result} aria-live="polite">
           <OutcomeBanner response={result} onRetry={() => void submit()} retrying={act.busy} />
           {done ? <CancelResultView data={done} /> : null}
-          {rejectedDecision ? <CancellationView decision={rejectedDecision} /> : null}
+          {rejectedDecision ? <CancellationView decision={rejectedDecision} vertical={vertical} /> : null}
         </div>
       ) : null}
     </Frame>
@@ -755,7 +820,9 @@ function ApproveDialog({ ctx, onClose }: DialogProps) {
               options={mine.map((r) => ({
                 value: r.refund_id,
                 label: t('field.refundOption', { id: r.refund_id, amount: formatRupiah(r.amount) }),
-                hint: `${r.order_id} · ${crm.refundReason(r.reason_code)}`,
+                hint: `${r.order_id} · ${crm.refundReason(r.reason_code, r.order_id === ctx.orderId ? ctx.vertical : null)}${
+                  r.items && r.items.length ? ` · ${r.items.map((i) => `${i.quantity}x ${i.name}`).join(', ')}` : ''
+                }`,
               }))}
             />
             {ownRequest ? <Notice tone="attention" icon="lock">{t('tool.fourEyes')}</Notice> : null}
@@ -769,7 +836,7 @@ function ApproveDialog({ ctx, onClose }: DialogProps) {
             rows={[
               [t('tool.summary.refund'), <span className="mono">{chosen.refund_id}</span>],
               [t('tool.summary.order'), <span className="mono">{chosen.order_id}</span>],
-              [t('tool.summary.reason'), crm.refundReason(chosen.reason_code)],
+              [t('tool.summary.reason'), crm.refundReason(chosen.reason_code, chosen.order_id === ctx.orderId ? ctx.vertical : null)],
               [t('tool.summary.amount'), <Money amount={chosen.amount} />],
             ]}
           />

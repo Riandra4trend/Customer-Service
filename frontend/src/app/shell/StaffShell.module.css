@@ -245,11 +245,19 @@
   outline: none;
 }
 
-/* useStaffShellLayout('fill'): the page owns the whole area under the top bar and scrolls its own panes. */
+/*
+ * useStaffShellLayout('fill'): the page owns the whole area under the top bar and scrolls its own panes.
+ * `flex: none` matters: `.main { flex: 1 }` (basis 0%) inside an open-ended column would otherwise resolve to
+ * the content height and ignore `height`, so the document (not the panes) would scroll. `position: relative`
+ * keeps absolutely positioned descendants (visually-hidden text) from stretching the page.
+ */
 .mainFill {
+  position: relative;
   display: flex;
   flex-direction: column;
+  flex: none;
   height: calc(100dvh - var(--header-height));
+  min-height: 0;
   max-width: none;
   padding: 0;
   overflow: hidden;

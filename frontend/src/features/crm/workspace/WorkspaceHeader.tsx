@@ -2,12 +2,12 @@ import { Link } from 'react-router';
 import { useDocumentTitle } from '../../../lib/documentTitle';
 import { useLabels, useLang, useT } from '../../../lib/i18n';
 import { formatTime, parseApiDate, useNow } from '../../../lib/format';
-import { Avatar, Badge, Button, Icon, IconButton, Menu, type MenuEntry } from '../../../ui';
+import { Avatar, Badge, Button, Icon, IconButton, Menu, cx, type MenuEntry } from '../../../ui';
 import { crmMessages } from '../i18n';
 import { useCrmLabels } from '../labels';
-import type { Abilities } from '../logic';
+import { isCaseActive, sentimentTone, type Abilities } from '../logic';
 import { queueLocation } from '../navigation';
-import { ConversationStatusBadge, PriorityBadge, SlaCountdown } from '../shared';
+import { ConversationStatusBadge, CsatScore, PriorityBadge, SlaCountdown, VerticalBadge } from '../shared';
 import type { ConversationDetail } from '../types';
 import type { CaseAction } from './CasePanel';
 import styles from './Workspace.module.css';
@@ -22,15 +22,31 @@ interface WorkspaceHeaderProps {
   onOpenOrder: (orderId: string) => void;
   /** Wide screens show the queue pane toggle instead of a back link. */
   queueToggle?: { open: boolean; onToggle: () => void };
-  /** Narrow screens: "Resolve" moves into the menu to keep the title readable. */
+  /** Little room (phones, or a narrow middle column next to the panels): icon-only back link. */
   compact?: boolean;
+  /** Even less room: "Resolve" moves into the menu (the Case panel keeps its own Resolve button). */
+  resolveInMenu?: boolean;
+  /** Service of the conversation's order (null while unknown or without an order). */
+  vertical?: 'MARKET' | 'FOOD' | null;
 }
 
 /**
  * Who, what state, how urgent: customer (h1), conversation status, case reference, queue, priority, live SLA,
  * owner, order, language, sentiment and a pending customer step. Case actions sit on the right.
  */
-export function WorkspaceHeader({ detail, customerName, abilities, meId, onAction, onOpenCustomer, onOpenOrder, queueToggle, compact }: WorkspaceHeaderProps) {
+export function WorkspaceHeader({
+  detail,
+  customerName,
+  abilities,
+  meId,
+  onAction,
+  onOpenCustomer,
+  onOpenOrder,
+  queueToggle,
+  compact,
+  resolveInMenu,
+  vertical,
+}: WorkspaceHeaderProps) {
   const t = useT(crmMessages);
   const labels = useLabels();
   const crm = useCrmLabels();
@@ -50,7 +66,7 @@ export function WorkspaceHeader({ detail, customerName, abilities, meId, onActio
   const pending = conv.pending_action && parseApiDate(conv.pending_action.expires_at).getTime() > now ? conv.pending_action : null;
 
   const menuItems: MenuEntry[] = [];
-  if (compact && abilities.resolve) menuItems.push({ id: 'resolve', icon: 'check', label: t('action.resolve'), onSelect: () => onAction('resolve') });
+  if (resolveInMenu && abilities.resolve) menuItems.push({ id: 'resolve', icon: 'check', label: t('action.resolve'), onSelect: () => onAction('resolve') });
   if (abilities.returnToAi.show) {
     const blocked = abilities.returnToAi.blockedByQueue;
     menuItems.push({
@@ -73,7 +89,7 @@ export function WorkspaceHeader({ detail, customerName, abilities, meId, onActio
   if (abilities.rejectClaim) menuItems.push({ id: 'reject', icon: 'close', label: t('action.rejectClaim'), onSelect: () => onAction('reject'), tone: 'danger' });
 
   return (
-    <header className={styles.header}>
+    <header className={cx(styles.header, compact && styles.headerCompact)}>
       <div className={styles.headerTop}>
         {queueToggle ? (
           <IconButton
@@ -84,9 +100,9 @@ export function WorkspaceHeader({ detail, customerName, abilities, meId, onActio
             tooltipPlacement="bottom"
           />
         ) : (
-          <Link to={queueLocation()} className={styles.back} aria-label={t('ws.back')}>
+          <Link to={queueLocation()} className={styles.back} aria-label={t('ws.back')} title={compact ? t('ws.back') : undefined}>
             <Icon name="chevron-left" size={20} />
-            <span className={styles.backText}>{t('ws.back')}</span>
+            {compact ? null : <span className={styles.backText}>{t('ws.back')}</span>}
           </Link>
         )}
         <Avatar name={customerName} size="md" />
@@ -98,12 +114,12 @@ export function WorkspaceHeader({ detail, customerName, abilities, meId, onActio
           </h1>
           <div className={styles.titleMeta}>
             <ConversationStatusBadge status={conv.status} />
-            {c ? <span className="mono">{c.reference}</span> : null}
-            {ownerText ? <span className={styles.metaText}>{ownerText}</span> : null}
+            {c ? <span className={cx('mono', styles.titleRef)}>{c.reference}</span> : null}
+            {ownerText ? <span className={styles.ownerText}>{ownerText}</span> : null}
           </div>
         </div>
         <div className={styles.headerActions}>
-          {abilities.resolve && !compact ? (
+          {abilities.resolve && !resolveInMenu ? (
             <Button variant={abilities.composer.enabled ? 'primary' : 'secondary'} icon="check" onClick={() => onAction('resolve')} className={styles.resolveButton}>
               {t('action.resolve')}
             </Button>
@@ -126,18 +142,31 @@ export function WorkspaceHeader({ detail, customerName, abilities, meId, onActio
             <li>
               <PriorityBadge priority={c.priority} />
             </li>
-            <li>
-              <SlaCountdown sla={c} />
-            </li>
+            {isCaseActive(c) ? (
+              <li>
+                <SlaCountdown sla={c} />
+              </li>
+            ) : null}
           </>
         ) : null}
         {orderId ? (
           <li>
             <button type="button" className={styles.metaButton} onClick={() => onOpenOrder(orderId)}>
-              <Icon name="bag" size={14} />
+              <Icon name="receipt" size={14} />
               <span className="visually-hidden">{t('ws.meta.order')} </span>
               <span className="mono">{orderId}</span>
             </button>
+          </li>
+        ) : null}
+        {vertical ? (
+          <li>
+            <VerticalBadge vertical={vertical} />
+          </li>
+        ) : null}
+        {conv.csat ? (
+          <li className={styles.metaText}>
+            <span aria-hidden="true">{t('ws.meta.csat')}</span>
+            <CsatScore score={conv.csat.score} />
           </li>
         ) : null}
         {conv.primary_intent ? <li className={styles.metaText}>{crm.intent(conv.primary_intent)}</li> : null}
@@ -146,7 +175,7 @@ export function WorkspaceHeader({ detail, customerName, abilities, meId, onActio
         </li>
         {conv.sentiment && conv.sentiment !== 'neutral' ? (
           <li>
-            <Badge tone={conv.sentiment === 'angry' ? 'danger' : conv.sentiment === 'frustrated' ? 'attention' : 'neutral'}>
+            <Badge tone={sentimentTone(conv.sentiment)}>
               {t('ws.meta.sentiment', { value: crm.sentiment(conv.sentiment) })}
             </Badge>
           </li>
