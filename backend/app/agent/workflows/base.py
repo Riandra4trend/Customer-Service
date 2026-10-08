@@ -6,19 +6,23 @@ LLM calls, and a financial action is committed (and verified) before any text ab
 
 from __future__ import annotations
 
+import re
+import secrets
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from app.agent.intents import Entities, Intent
+from app.agent.intents import Entities, Intent, says_marked_delivered
+from app.agent.templates import VERTICAL_LABELS, order_status_label, wib_date, wib_datetime, wib_time
 from app.agent.tools.base import ToolContext, ToolResult, executor
 from app.core.actor import Actor
 from app.db.session import session_scope
 from app.domain.risk import RiskAssessment
 from app.models import MessageState
 from app.rag.retriever import RetrievalResult, retriever
+from app.rag.text import CONCEPT_TOKENS, is_stopword, tokenize, vertical_hint
 
 
 @dataclass
@@ -106,6 +110,12 @@ class TurnContext:
     def intent(self) -> Intent:
         return self.understanding.intent
 
+    @property
+    def claim(self) -> dict[str, Any] | None:
+        """The structured complaint sent by the order page's complaint form (action type "claim")."""
+        action = self.action or {}
+        return action if action.get("type") == "claim" else None
+
     def stage(self, name: str, **info: Any) -> None:
         self.stages.append({"stage": name, "t": round(time.perf_counter(), 4), **info})
 
@@ -160,12 +170,15 @@ class TurnContext:
         self.internal["risk"] = assessment
         return assessment
 
-    async def retrieve(self, query: str, domains: list[str] | None = None) -> RetrievalResult:
+    async def retrieve(self, query: str, domains: list[str] | None = None, *,
+                       vertical: str | None = None) -> RetrievalResult:
+        """Knowledge search; ``vertical`` (the order's service, MARKET / FOOD) favours that service's documents."""
         if self.set_state:
             await self.set_state(MessageState.RETRIEVING)
         async with session_scope() as db:
             res = await retriever.search(db, query, domains=domains, run_id=self.run_id,
-                                         conversation_id=self.conversation_id, original_query=self.text)
+                                         conversation_id=self.conversation_id, original_query=self.text,
+                                         vertical=vertical)
         self.retrieval_ms += res.latency_ms
         self.retrievals.append(res)
         self.stage("retrieval", results=len(res.chunks), ms=res.latency_ms, ok=res.ok)
@@ -180,59 +193,90 @@ class TurnContext:
 # ------------------------------------------------------------------------------------------------
 # Presentation helpers shared by workflows
 # ------------------------------------------------------------------------------------------------
-STATUS_LABELS = {
-    "id": {"CREATED": "dibuat", "PAYMENT_CONFIRMED": "pembayaran dikonfirmasi",
-           "MERCHANT_ACCEPTED": "diterima restoran", "PREPARING": "sedang disiapkan restoran",
-           "COURIER_ASSIGNED": "kurir menuju restoran", "PICKED_UP": "sudah diambil kurir",
-           "DELIVERING": "sedang diantar", "DELIVERED": "sudah diantar", "CANCELLED": "dibatalkan"},
-    "en": {"CREATED": "created", "PAYMENT_CONFIRMED": "payment confirmed", "MERCHANT_ACCEPTED": "accepted by the restaurant",
-           "PREPARING": "being prepared", "COURIER_ASSIGNED": "courier heading to the restaurant",
-           "PICKED_UP": "picked up by the courier", "DELIVERING": "on the way", "DELIVERED": "delivered",
-           "CANCELLED": "cancelled"},
-}
-
 WIB = timedelta(hours=7)
+IN_PROGRESS = {"AWAITING_PAYMENT", "PAID", "PROCESSING", "SHIPPED"}
+NOT_SHIPPED = {"AWAITING_PAYMENT", "PAID", "PROCESSING"}
 
 
 def rupiah(amount: int | None) -> str:
     return f"Rp{(amount or 0):,}".replace(",", ".")
 
 
+def tr(lang: str, id_text: str, en_text: str) -> str:
+    """Pick the conversation language's text (case summaries follow the chat language)."""
+    return en_text if lang == "en" else id_text
+
+
 def local_time(iso: str | None, with_date: bool = False) -> str:
+    """Kept for callers that only need a clock time (use templates.wib_* for dates)."""
     if not iso:
         return "-"
-    dt = datetime.fromisoformat(iso).astimezone(UTC) + WIB
-    return dt.strftime("%d %b %H:%M WIB" if with_date else "%H:%M WIB")
+    return wib_datetime(iso, "id") if with_date else wib_time(iso)
 
 
-def status_label(status: str, lang: str) -> str:
-    return STATUS_LABELS.get(lang, STATUS_LABELS["id"]).get(status, status.lower())
+def status_label(status: str, lang: str, vertical: str = "MARKET") -> str:
+    return order_status_label(status, lang, vertical)
+
+
+def vertical_of(view: dict[str, Any]) -> str:
+    return (view.get("vertical") or "MARKET").upper()
+
+
+def item_label(item: dict[str, Any], *, with_qty: bool = False) -> str:
+    name = item.get("name") or ""
+    if item.get("variant"):
+        name = f"{name} ({item['variant']})"
+    qty = item.get("quantity")
+    return f"{qty} × {name}" if with_qty and qty else name
 
 
 def order_card(view: dict[str, Any], lang: str) -> dict[str, Any]:
+    vertical = vertical_of(view)
     return {
-        "kind": "order", "order_id": view["order_id"], "merchant": view.get("merchant"),
-        "status": view["status"], "status_label": status_label(view["status"], lang), "total": view.get("total"),
-        "items": view.get("items", []), "eta_at": view.get("eta_at"), "delivered_at": view.get("delivered_at"),
-        "courier": view.get("courier"), "timeline": view.get("timeline", [])[-8:],
+        "kind": "order", "order_id": view["order_id"], "vertical": vertical, "merchant": view.get("merchant"),
+        "merchant_badge": view.get("merchant_badge"), "status": view["status"],
+        "status_label": status_label(view["status"], lang, vertical), "total": view.get("total"),
+        "items": [{"item_id": i.get("item_id"), "name": i.get("name"), "variant": i.get("variant"),
+                   "quantity": i.get("quantity"), "price": i.get("price")} for i in view.get("items", [])],
+        "subtotal": view.get("subtotal"), "delivery_fee": view.get("delivery_fee"),
+        "service_fee": view.get("service_fee"), "discount": view.get("discount"),
+        "shipping_discount": view.get("shipping_discount"), "eta_at": view.get("eta_at"),
+        "eta_minutes": view.get("eta_minutes"), "delivered_at": view.get("delivered_at"),
+        "courier": view.get("courier"), "driver": view.get("driver"), "timeline": view.get("timeline", [])[-8:],
     }
 
 
 def order_facts(view: dict[str, Any]) -> list[str]:
-    facts = [f"Order {view['order_id']} from {view.get('merchant')}: status {view['status']}, total "
-             f"{rupiah(view.get('total'))}, paid via {view.get('payment_method')}"]
-    items = ", ".join(f"{i['quantity']}x {i['name']} ({rupiah(i['price'])})" for i in view.get("items", []))
+    vertical = vertical_of(view)
+    kind = "Food order" if vertical == "FOOD" else "Marketplace order"
+    facts = [(f"{kind} {view['order_id']} from {view.get('merchant')}: status {view['status']}, total "
+             f"{rupiah(view.get('total'))} (subtotal {rupiah(view.get('subtotal'))}, shipping "
+             f"{rupiah(view.get('delivery_fee'))}, service fee {rupiah(view.get('service_fee'))}, discounts "
+             f"{rupiah((view.get('discount') or 0) + (view.get('shipping_discount') or 0))}), paid via "
+             f"{view.get('payment_method')}")]
+    items = ", ".join(f"{i['quantity']}x {item_label(i)} ({rupiah(i['price'])} each)" for i in view.get("items", []))
     if items:
         facts.append(f"Items ordered: {items}")
-    if view.get("eta_at") and view["status"] not in ("DELIVERED", "CANCELLED"):
-        facts.append(f"ETA {local_time(view['eta_at'])}")
+    courier, driver = view.get("courier"), view.get("driver")
+    if courier:
+        facts.append(f"Shipped with {courier['name']} ({courier.get('service') or '-'}), tracking number "
+                     f"{courier.get('tracking_number') or '-'}")
+    if driver:
+        facts.append(f"Driver {driver['name']} ({driver.get('vehicle') or '-'}, {driver.get('plate') or '-'})")
+    if view.get("eta_at") and view["status"] in IN_PROGRESS:
+        facts.append(f"Estimated arrival {wib_datetime(view['eta_at'], 'en')}"
+                     + (f" (in about {view['eta_minutes']} min)" if view.get("eta_minutes") is not None else ""))
     if view.get("delivered_at"):
-        facts.append(f"Marked delivered at {local_time(view['delivered_at'], True)}")
+        facts.append(f"Marked delivered at {wib_datetime(view['delivered_at'], 'en')}")
+    timeline = view.get("timeline") or []
+    if timeline:
+        last = timeline[-1]
+        facts.append(f"Latest event ({wib_datetime(last['at'], 'en')}): {last['description']}")
     return facts
 
 
-def reply(label: str, text: str | None = None) -> dict[str, Any]:
-    return {"label": label, "action": {"type": "reply", "text": text or label}}
+def reply(label: str, text: str | None = None, **action: Any) -> dict[str, Any]:
+    return {"label": label, "action": {"type": "reply", "text": text or label, **action}}
 
 
 def handoff_action(lang: str) -> dict[str, Any]:
@@ -241,8 +285,6 @@ def handoff_action(lang: str) -> dict[str, Any]:
 
 def new_pending(kind: str, *, intent: Intent, order_id: str | None = None, minutes: int = 15,
                 **data: Any) -> dict[str, Any]:
-    import secrets
-
     return {"id": f"pa_{secrets.token_hex(6)}", "type": kind, "intent": intent.value, "order_id": order_id,
             "expires_at": (datetime.now(UTC) + timedelta(minutes=minutes)).isoformat(), "data": data}
 
@@ -254,79 +296,269 @@ def pending_valid(p: dict[str, Any] | None) -> bool:
 # ------------------------------------------------------------------------------------------------
 # Order resolution
 # ------------------------------------------------------------------------------------------------
-IN_PROGRESS = {"CREATED", "PAYMENT_CONFIRMED", "MERCHANT_ACCEPTED", "PREPARING", "COURIER_ASSIGNED", "PICKED_UP",
-               "DELIVERING"}
+_ACTION_ORDER_TYPES = ("select_order", "reply", "select_items", "claim", "confirm", "decline")
+
+
+def action_order_id(turn: TurnContext) -> str | None:
+    action = turn.action or {}
+    if action.get("type") in _ACTION_ORDER_TYPES and isinstance(action.get("order_id"), str):
+        return action["order_id"].strip().upper() or None
+    return None
 
 
 def _fits(o: dict[str, Any], purpose: str) -> bool:
-    placed = datetime.fromisoformat(o["placed_at"])
-    age = datetime.now(UTC) - placed
+    status = o["status"]
     if purpose == "in_progress":
-        return o["status"] in IN_PROGRESS
+        return status in IN_PROGRESS
+    if purpose == "cancellable":
+        return status in NOT_SHIPPED
     if purpose == "recent_delivered":
-        return o["status"] == "DELIVERED" and age < timedelta(hours=48)
+        return status == "DELIVERED"
     if purpose == "active_or_recent":
-        return o["status"] in IN_PROGRESS or (o["status"] == "DELIVERED" and age < timedelta(hours=48))
-    return age < timedelta(days=14)
+        return status in IN_PROGRESS or status == "DELIVERED"
+    if purpose == "complaint":
+        return status in ("DELIVERED", "SHIPPED", "PROCESSING", "PAID")
+    placed = datetime.fromisoformat(o["placed_at"])
+    return datetime.now(UTC) - placed < timedelta(days=14)
 
 
-async def resolve_order(turn: TurnContext, purpose: str) -> dict[str, Any] | Outcome:
-    """Returns the order view, or an Outcome asking the customer to pick / correct the order."""
-    lang = turn.language
-    action_order = (turn.action or {}).get("order_id") if (turn.action or {}).get("type") == "select_order" else None
-    candidate = action_order or turn.understanding.entities.order_id or turn.current_order_id
-    if candidate:
-        res = await turn.call("get_order", {"order_id": candidate})
-        if res.ok:
-            return res.data
-        if res.status == "error":
-            return tool_failure_outcome(turn, "get_order")
-        # "denied" = not on this customer's account (never reveal whether it exists elsewhere)
-        explicit = bool(action_order or turn.understanding.entities.order_id)
-        if explicit:
-            recent = await turn.call("list_recent_orders", {"limit": 5})
-            return Outcome(
-                intent=turn.intent, workflow="order_resolution", kind="needs_info", template="order_not_found",
-                vars={"order_id": candidate}, facts=[f"Order {candidate} does not exist on this customer's account"],
-                suggested_actions=_order_choices(recent.data.get("orders", []) if recent.ok else [], lang),
-                pending_action=new_pending("awaiting_order", intent=turn.intent), clear_pending=False,
-                guidance="Tell the customer this order number was not found on their account and ask them to pick "
-                         "one of their recent orders. Do not reveal whether the order exists elsewhere.",
-            )
-    recent = await turn.call("list_recent_orders", {"limit": 8})
-    if not recent.ok:
-        return tool_failure_outcome(turn, "list_recent_orders")
-    orders = recent.data.get("orders", [])
-    fitting = [o for o in orders if _fits(o, purpose)]
-    if len(fitting) == 1:
-        res = await turn.call("get_order", {"order_id": fitting[0]["order_id"]})
-        if res.ok:
-            return res.data
-        return tool_failure_outcome(turn, "get_order")
-    if not orders:
-        return Outcome(intent=turn.intent, workflow="order_resolution", kind="info", template="no_orders",
-                       facts=["Customer has no orders on record"], suggested_actions=[handoff_action(lang)],
-                       guidance="Tell the customer no orders were found on their account.")
-    choices = fitting or orders[:4]
-    if purpose == "in_progress" and not fitting:
-        return Outcome(intent=turn.intent, workflow="order_resolution", kind="info", template="no_active_orders",
-                       facts=["Customer has no orders in progress"], suggested_actions=_order_choices(orders[:3], lang),
-                       guidance="Tell the customer they have no orders in progress right now.")
+# Words of an item or store name that do not identify a product.
+GENERIC_ITEM_TOKENS = frozenset({
+    "item", "order", "package", "isi", "pcs", "set", "pack", "ml", "gr", "kg", "cm", "1m", "warna", "ukuran", "size",
+    "variant", "variasi", "ori", "original", "premium", "new", "baru", "food", "makanan", "minuman", "minum", "drink",
+    "meal", "merchant", "official", "shop", "mall", "porsi", "regular", "reguler"})
+# Dish heads shared by many menu items: "es" alone does not tell "Es Teh Manis" from "es cendol".
+_WEAK_HEADS = frozenset({"es", "nasi", "air", "jus", "teh", "kopi", "roti", "mie", "mi", "ayam", "sate", "martabak",
+                         "susu", "kue"})
+# Complaint words that can follow a product name without being part of it ("es tehnya tumpah", "mouse datang rusak").
+_NON_ITEM_WORDS = frozenset({
+    "datang", "dateng", "sampai", "nyampe", "terima", "diterima", "menerima", "nerima", "salah", "beda", "berbeda",
+    "dingin", "basi", "malah", "cuma", "hanya", "saja", "semua", "sama", "lagi", "sekali", "kayak", "seperti", "tapi",
+    "tetapi", "harusnya", "seharusnya", "mestinya", "gak", "nggak", "ga", "gk", "tdk", "engga", "enggak", "nih",
+    "wrong", "cold", "stale", "only", "just", "all", "again", "but", "never", "didn't", "isn't", "wasn't", "no", "none",
+    "beli", "dibeli", "dapat", "dapet", "got", "received", "came", "pertama", "kedua", "ketiga", "satu", "dua", "tiga",
+    "empat", "lima", "first", "second", "third", "one", "two", "three", "ternyata", "masih", "still", "sekarang", "now",
+    "kemarin", "tadi", "today", "yesterday", "pakai", "pake", "pas", "buka", "dibuka", "opened", "mau", "ingin",
+    "want", "minta", "bantu", "help", "cek", "check", "status", "mana", "where", "kapan", "when", "kenapa", "why"})
+_ORDER_REF_RX = re.compile(r"\bord-?\d+\b", re.IGNORECASE)
+# Which statuses come first in an order picker, by what the customer is asking about.
+_RANKS = {
+    "status": ("SHIPPED", "PROCESSING", "PAID", "AWAITING_PAYMENT", "DELIVERED", "COMPLETED", "CANCELLED"),
+    "late": ("SHIPPED", "DELIVERED", "PROCESSING", "PAID", "AWAITING_PAYMENT", "COMPLETED", "CANCELLED"),
+    "delivered": ("DELIVERED", "SHIPPED", "PROCESSING", "PAID", "AWAITING_PAYMENT", "COMPLETED", "CANCELLED"),
+    "cancel": ("AWAITING_PAYMENT", "PAID", "PROCESSING", "SHIPPED", "DELIVERED", "COMPLETED", "CANCELLED"),
+}
+
+
+def _candidate_word(tok: str) -> bool:
+    return not (tok in GENERIC_ITEM_TOKENS or tok in CONCEPT_TOKENS or tok in _NON_ITEM_WORDS or is_stopword(tok)
+                or tok.isdigit() or len(tok) < 2 or (tok.startswith("ord-") and tok[4:].isdigit()))
+
+
+def item_words(text: str) -> list[str]:
+    """Message words that could name a product or a store (no problem words, order numbers or filler)."""
+    return [t for t in tokenize(_ORDER_REF_RX.sub(" ", text or "")) if _candidate_word(t)]
+
+
+def item_overlap(text: str, names: str) -> set[str]:
+    """Words of the message that name one of these products: shared words that identify something.
+
+    A dish head shared by many menu items ("es", "nasi") only counts when the word after it fits too: "es teh"
+    matches "Es Teh Manis", "es cendol" does not. Prefixes of four letters or more count ("mous" ~ "mouse").
+    """
+    name_toks = {t for t in tokenize(names or "") if t not in GENERIC_ITEM_TOKENS and not t.isdigit()}
+    if not name_toks:
+        return set()
+    seq = tokenize(_ORDER_REF_RX.sub(" ", text or ""), keep_stopwords=True)
+    common: set[str] = set()
+    for tok in seq:
+        if not _candidate_word(tok):
+            continue
+        if tok in name_toks or (len(tok) >= 4 and any(n.startswith(tok) or tok.startswith(n)
+                                                      for n in name_toks if len(n) >= 4)):
+            common.add(tok)
+    if common and not common - _WEAK_HEADS:
+        for idx, tok in enumerate(seq[:-1]):
+            nxt = seq[idx + 1]
+            if tok in common and _candidate_word(nxt) and len(nxt) >= 3 and nxt not in name_toks:
+                return set()
+    return common
+
+
+def _store_match(text: str, merchant: str | None) -> set[str]:
+    """Every distinctive word of the store name appears in the message ("pesanan dari Arka Sport")."""
+    toks = {t for t in tokenize(merchant or "") if _candidate_word(t)}
+    msg = set(tokenize(_ORDER_REF_RX.sub(" ", text or "")))
+    return toks if toks and toks <= msg else set()
+
+
+def _order_overlap(text: str, o: dict[str, Any]) -> int:
+    items = o.get("items")
+    if isinstance(items, list):  # an order view
+        items = " ".join(f"{i.get('name', '')} {i.get('variant') or ''}" for i in items)
+    return len(item_overlap(text, str(items or ""))) + len(_store_match(text, o.get("merchant")))
+
+
+def _item_matches(text: str, orders: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The orders whose products / store the message names best (empty when it names none)."""
+    if not item_words(text):
+        return []
+    scored = [(score, o) for o in orders if (score := _order_overlap(text, o)) > 0]
+    if not scored:
+        return []
+    best = max(score for score, _ in scored)
+    return [o for score, o in scored if score == best]
+
+
+def _rank(turn: TurnContext, purpose: str, text: str) -> tuple[str, ...]:
+    if purpose == "cancellable":
+        return _RANKS["cancel"]
+    if purpose in ("recent_delivered", "complaint"):
+        return _RANKS["delivered"]
+    if turn.intent == Intent.ORDER_NOT_RECEIVED:
+        return _RANKS["delivered"] if says_marked_delivered(text) else _RANKS["late"]
+    return _RANKS["status"]
+
+
+def _ranked(orders: list[dict[str, Any]], ranks: tuple[str, ...]) -> list[dict[str, Any]]:
+    pos = {status: i for i, status in enumerate(ranks)}
+    return sorted(orders, key=lambda o: pos.get(o["status"], len(pos)))  # stable: newest first within a status
+
+
+def complaint_text(turn: TurnContext) -> str:
+    """The customer's own words about the problem. A click on an order button carries only its label, so the
+    message that raised the "which order?" question (kept on that question) speaks for it; a short typed answer
+    ("ORD-11003", "yang kedua") is read together with it."""
+    pend = turn.pending_action if pending_valid(turn.pending_action) else None
+    stored = ""
+    if pend and pend.get("type") == "awaiting_order":
+        stored = str((pend.get("data") or {}).get("text") or "")
+    if (turn.action or {}).get("type") == "select_order":
+        return stored
+    if stored and pend and turn.intent.value == pend.get("intent") and len(item_words(turn.text)) <= 2:
+        return f"{stored} {turn.text}"
+    return turn.text
+
+
+async def _load_order(turn: TurnContext, order_id: str) -> dict[str, Any] | Outcome:
+    res = await turn.call("get_order", {"order_id": order_id})
+    return res.data if res.ok else tool_failure_outcome(turn, "get_order")
+
+
+def _ask_order(turn: TurnContext, choices: list[dict[str, Any]], text: str) -> Outcome:
     return Outcome(
         intent=turn.intent, workflow="order_resolution", kind="needs_info", template="ask_order",
         facts=[f"Customer has {len(choices)} possible orders: " + ", ".join(o["order_id"] for o in choices[:4])],
-        suggested_actions=_order_choices(choices[:4], lang),
-        pending_action=new_pending("awaiting_order", intent=turn.intent), clear_pending=False,
+        suggested_actions=order_choices(choices[:4], turn.language),
+        pending_action=new_pending("awaiting_order", intent=turn.intent, text=text[:300]), clear_pending=False,
         guidance="Ask which order the customer means; the order options are shown as buttons.",
     )
 
 
-def _order_choices(orders: list[dict[str, Any]], lang: str) -> list[dict[str, Any]]:
+async def resolve_order(turn: TurnContext, purpose: str, *, use_current: bool = True) -> dict[str, Any] | Outcome:
+    """Returns the order view, or an Outcome asking the customer to pick / correct the order.
+
+    An order number (typed or from a button) always wins. Otherwise the order in context stays, unless the message
+    names a product or store only other orders have, or speaks about food while that order is a parcel (or vice
+    versa). Without an order in context: a named product / store picks the order, then the orders that fit the
+    request (and the vertical the message speaks about); several candidates become a picker ranked by what is asked
+    (in-progress first for status, shipped first for late, delivered first for complaints).
+    """
+    lang = turn.language
+    action_order = action_order_id(turn)
+    explicit_id = action_order or turn.understanding.entities.order_id
+    candidate = explicit_id or (turn.current_order_id if use_current else None)
+    text = complaint_text(turn)
+    hint = None if explicit_id else vertical_hint(text)
+    orders: list[dict[str, Any]] | None = None
+    if candidate:
+        res = await turn.call("get_order", {"order_id": candidate})
+        if res.ok:
+            view = res.data
+            switch_vertical = bool(hint and hint != vertical_of(view))
+            if explicit_id or _order_overlap(text, view) or not (item_words(text) or switch_vertical):
+                return view
+            recent = await turn.call("list_recent_orders", {"limit": 20})
+            if not recent.ok:
+                return view
+            orders = recent.data.get("orders", [])
+            others = [o for o in orders if o["order_id"] != view["order_id"]]
+            if not (_item_matches(text, others) or (switch_vertical and any(vertical_of(o) == hint for o in others))):
+                return view
+        elif res.status == "error":
+            return tool_failure_outcome(turn, "get_order")
+        elif explicit_id:
+            # "denied" = not on this customer's account (never reveal whether it exists elsewhere)
+            recent = await turn.call("list_recent_orders", {"limit": 20})
+            listed = _ranked(recent.data.get("orders", []) if recent.ok else [], _rank(turn, purpose, text))
+            return Outcome(
+                intent=turn.intent, workflow="order_resolution", kind="needs_info", template="order_not_found",
+                vars={"order_id": candidate}, facts=[f"Order {candidate} does not exist on this customer's account"],
+                suggested_actions=order_choices([o for o in listed if o["status"] != "CANCELLED"][:4], lang),
+                pending_action=new_pending("awaiting_order", intent=turn.intent, text=text[:300]),
+                clear_pending=False,
+                guidance="Tell the customer this order number was not found on their account and ask them to pick one "
+                         "of their recent orders. Do not reveal whether the order exists elsewhere.",
+            )
+    if orders is None:
+        recent = await turn.call("list_recent_orders", {"limit": 20})
+        if not recent.ok:
+            return tool_failure_outcome(turn, "list_recent_orders")
+        orders = recent.data.get("orders", [])
+    if not orders:
+        return Outcome(intent=turn.intent, workflow="order_resolution", kind="info", template="no_orders",
+                       facts=["Customer has no orders on record"], suggested_actions=[handoff_action(lang)],
+                       guidance="Tell the customer no orders were found on their account.")
+    ranks = _rank(turn, purpose, text)
+    named = _item_matches(text, orders)
+    if named:
+        named_fitting = [o for o in named if _fits(o, purpose)]
+        if len(named) == 1 or len(named_fitting) == 1:
+            return await _load_order(turn, (named if len(named) == 1 else named_fitting)[0]["order_id"])
+        return _ask_order(turn, _ranked(named_fitting or named, ranks), text)
+    if hint and any(vertical_of(o) == hint for o in orders):
+        orders = [o for o in orders if vertical_of(o) == hint]
+    fitting = [o for o in orders if _fits(o, purpose)]
+    if len(fitting) == 1:
+        return await _load_order(turn, fitting[0]["order_id"])
+    if not fitting and purpose in ("in_progress", "cancellable"):
+        template = "no_cancellable_orders" if purpose == "cancellable" else "no_active_orders"
+        return Outcome(intent=turn.intent, workflow="order_resolution", kind="info", template=template,
+                       facts=[f"Customer has no orders that are {purpose.replace('_', ' ')}"],
+                       suggested_actions=order_choices(orders[:3], lang),
+                       pending_action=new_pending("awaiting_order", intent=turn.intent, text=text[:300]),
+                       clear_pending=False,
+                       guidance="Tell the customer none of their orders fits right now; their latest orders are shown "
+                                "as buttons.")
+    choices = fitting or [o for o in orders if o["status"] != "CANCELLED"] or orders
+    return _ask_order(turn, _ranked(choices, ranks), text)
+
+
+def order_choices(orders: list[dict[str, Any]], lang: str) -> list[dict[str, Any]]:
+    """One button per order: "ORD-10001 · Rumah Rapi Store · Sedang dikirim" (with Belanja/Makanan when mixed)."""
+    shown = orders[:4]
+    mixed = len({(o.get("vertical") or "MARKET") for o in shown}) > 1
     out = []
-    for o in orders[:4]:
-        label = f"{o['order_id']} · {o['merchant']} · {status_label(o['status'], lang)}"
+    for o in shown:
+        vertical = (o.get("vertical") or "MARKET").upper()
+        label = f"{o['order_id']} · {o['merchant']} · {status_label(o['status'], lang, vertical)}"
+        if mixed:
+            label = f"{VERTICAL_LABELS['id' if lang == 'id' else 'en'][vertical]} · {label}"
         out.append({"label": label, "action": {"type": "select_order", "order_id": o["order_id"]}})
     return out
+
+
+def eta_phrase(view: dict[str, Any], lang: str) -> str:
+    """"estimasi tiba besok (8 Okt)" (parcels) or "estimasi tiba 12:45 WIB (±12 menit lagi)" (food)."""
+    if not view.get("eta_at"):
+        return ""
+    if vertical_of(view) == "FOOD":
+        mins = view.get("eta_minutes")
+        extra = ((f" (±{mins} menit lagi)" if lang == "id" else f" (about {mins} min)") if mins else "")
+        return (f"estimasi tiba {wib_time(view['eta_at'])}{extra}" if lang == "id"
+                else f"estimated arrival {wib_time(view['eta_at'])}{extra}")
+    return (f"estimasi tiba {wib_date(view['eta_at'], lang)}" if lang == "id"
+            else f"estimated arrival {wib_date(view['eta_at'], lang)}")
 
 
 def tool_failure_outcome(turn: TurnContext, tool: str) -> Outcome:
@@ -335,8 +567,10 @@ def tool_failure_outcome(turn: TurnContext, tool: str) -> Outcome:
         facts=[f"System tool {tool} failed; no changes were made"],
         escalation=Escalation(reason="tool_failure", queue="general", priority="medium",
                               detail=f"{tool} failed during {turn.intent.value}",
-                              next_step="Retry the lookup and continue the customer's request manually."),
-        guidance="Apologise: a system problem prevented completing the request, nothing was changed, and a human "
-                 "agent will continue. Do not claim any action succeeded.",
+                              next_step=tr(turn.language, "Ulangi pengecekan lalu lanjutkan permintaan pelanggan "
+                                                          "secara manual.",
+                                           "Retry the lookup and continue the customer's request manually.")),
+        guidance="Apologise: a system problem prevented completing the request, nothing was changed, and a human agent "
+                 "will continue. Do not claim any action succeeded.",
         use_llm=False,
     )

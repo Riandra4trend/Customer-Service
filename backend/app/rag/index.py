@@ -76,9 +76,7 @@ class ChunkMeta:
     def effective_at(self, when: datetime) -> bool:
         if self.effective_from and when < self.effective_from:
             return False
-        if self.effective_until and when >= self.effective_until:
-            return False
-        return True
+        return not (self.effective_until and when >= self.effective_until)
 
 
 class KnowledgeIndex:

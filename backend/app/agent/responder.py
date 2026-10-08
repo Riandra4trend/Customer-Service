@@ -2,7 +2,8 @@
 
 Gemini streams the reply from the structured context. The post-guard then checks it against the
 verified outcome; any violation (unverified success claim, risk leakage, prompt leakage) discards
-the model text in favour of the deterministic template. Invented citations are stripped.
+the model text in favour of the deterministic template. Invented citations are stripped. Every
+escalation ends with one handoff notice: case number, expected response time and CS hours.
 """
 
 from __future__ import annotations
@@ -18,8 +19,9 @@ from typing import Any
 from app.agent.context import build_response_prompt
 from app.agent.guards import post_guard
 from app.agent.prompts import SYSTEM_PROMPT
-from app.agent.templates import HANDOFF_NOTICE, render
+from app.agent.templates import handoff_notice, render
 from app.agent.workflows.base import Outcome, TurnContext
+from app.config import get_settings
 from app.llm.base import ChatMessage, LLMError
 from app.llm.factory import get_providers
 from app.rag.retriever import RetrievedChunk
@@ -29,6 +31,9 @@ log = logging.getLogger(__name__)
 
 DeltaFn = Callable[[str], Awaitable[None]]
 ResetFn = Callable[[], Awaitable[None]]
+
+# Document front matter that never answers a question ("Versi 2.3, berlaku sejak 15 Juni 2026.").
+_FRONT_MATTER = re.compile(r"^(versi|version)\s+\d|berlaku sejak|effective (from|since)|^#+\s", re.IGNORECASE)
 
 
 @dataclass
@@ -45,6 +50,7 @@ def extractive_answer(query: str, chunk: RetrievedChunk) -> str:
     if text.startswith("Q:") and "\nA:" in text:
         return text.split("\nA:", 1)[1].strip()
     units = [u.strip(" -•") for u in re.split(r"(?<=[.!?])\s+|\n+", text) if len(u.strip()) > 3]
+    units = [u for u in units if not _FRONT_MATTER.search(u)] or units
     qt = set(tokenize(query))
     scored = [(i, len(qt & set(tokenize(u)))) for i, u in enumerate(units)]
     best = sorted((s for s in scored if s[1] > 0), key=lambda s: -s[1])[:3]
@@ -63,6 +69,16 @@ def fallback_text(turn: TurnContext, outcome: Outcome, chunks: list[RetrievedChu
     return render(outcome.template, turn.language, vars_)
 
 
+def escalation_notice(turn: TurnContext, outcome: Outcome) -> str:
+    """The closing handoff message for this turn's escalation (case details come from the runtime)."""
+    s = get_settings()
+    case: dict[str, Any] = turn.internal.get("case") or {}
+    priority = case.get("priority") or (outcome.escalation.priority if outcome.escalation else "medium")
+    return handoff_notice(turn.language, case_reference=case.get("reference"), priority=priority,
+                          response_minutes=s.sla_minutes.get(priority, 240),
+                          hours=(s.cs_hours_start, s.cs_hours_end))
+
+
 async def _pseudo_stream(text: str, on_delta: DeltaFn) -> None:
     """Deliver template text in small pieces so every reply renders the same way client-side."""
     words = re.findall(r"\S+\s*", text)
@@ -72,7 +88,6 @@ async def _pseudo_stream(text: str, on_delta: DeltaFn) -> None:
 
 
 async def respond(turn: TurnContext, outcome: Outcome, *, on_delta: DeltaFn, on_reset: ResetFn) -> Response:
-    lang = turn.language
     chunks = outcome.retrieval.chunks if outcome.retrieval and outcome.retrieval.ok else []
     valid_refs = {c.ref for c in chunks}
     llm = get_providers().llm
@@ -90,7 +105,7 @@ async def respond(turn: TurnContext, outcome: Outcome, *, on_delta: DeltaFn, on_
         parts: list[str] = []
         try:
             async for chunk in llm.stream(system=SYSTEM_PROMPT, messages=[ChatMessage(role="user", text=prompt)],
-                                          purpose="respond", temperature=0.3, max_output_tokens=700):
+                                          purpose="respond", temperature=0.3, max_output_tokens=1024):
                 if chunk.delta:
                     if first_token_ms is None:
                         first_token_ms = int((time.perf_counter() - started) * 1000)
@@ -119,18 +134,22 @@ async def respond(turn: TurnContext, outcome: Outcome, *, on_delta: DeltaFn, on_
     if not text or not text.strip():
         if streamed:
             await on_reset()
+            streamed = False
         text = fallback_text(turn, outcome, chunks)
+        if not text and not outcome.escalation:  # templates that only exist to carry the handoff notice
+            text = render("general_fallback", turn.language)
         cited = [r for r in re.findall(r"\[(S\d+)\]", text) if r in valid_refs]
         first_token_ms = first_token_ms or int((time.perf_counter() - started) * 1000)
-        await _pseudo_stream(text, on_delta)
+        if text:
+            await _pseudo_stream(text, on_delta)
     elif not streamed:
         first_token_ms = int((time.perf_counter() - started) * 1000)
         await _pseudo_stream(text, on_delta)
 
     if outcome.escalation:
-        notice = HANDOFF_NOTICE[lang]
-        await on_delta("\n\n" + notice)
-        text = f"{text.rstrip()}\n\n{notice}"
+        notice = escalation_notice(turn, outcome)
+        await on_delta(("\n\n" if text.strip() else "") + notice)
+        text = f"{text.rstrip()}\n\n{notice}" if text.strip() else notice
 
     citations = [c.citation() for c in chunks if c.ref in cited]
     if not citations and outcome.knowledge_answer and chunks:

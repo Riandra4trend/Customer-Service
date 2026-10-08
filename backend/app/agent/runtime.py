@@ -2,6 +2,8 @@
 
 ``ConversationProcessor`` guarantees ordered, single-flight processing per conversation (DB lease,
 so it also holds across API instances) and batches rapid-fire customer messages into one turn.
+A message that arrives while a drain is finishing re-kicks it (no lost wake-ups), and a background
+sweeper re-kicks any customer message left RECEIVED for too long (crashes, lease hand-overs).
 
 ``TurnRunner`` executes one turn:
   load context → pre-guards → understand → workflow (tools / RAG / policy / risk) → escalate?
@@ -16,15 +18,17 @@ import asyncio
 import contextlib
 import logging
 import os
+import re
 import socket
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select
 
 from app.agent.guards import pre_guard
-from app.agent.intents import Intent
+from app.agent.intents import INTENT_BY_REASON, Intent, is_small_talk
+from app.agent.localize import ISSUE_LABELS, REASON_LABELS, localize_fact, localize_facts
 from app.agent.memory import digest_line, maybe_compress_summary
 from app.agent.responder import respond
 from app.agent.tools.base import REGISTRY
@@ -48,51 +52,50 @@ log = logging.getLogger(__name__)
 
 PROCESSOR_ID = f"{socket.gethostname()}:{os.getpid()}"
 
-ISSUE_LABELS = {
-    Intent.ORDER_NOT_RECEIVED: "Customer reports the order was not received",
-    Intent.WRONG_ITEM: "Customer received the wrong item",
-    Intent.MISSING_ITEM: "Customer reports missing item(s)",
-    Intent.DAMAGED_ITEM: "Customer reports damaged / spilled food",
-    Intent.DUPLICATE_PAYMENT: "Customer reports being charged twice",
-    Intent.VOUCHER_ISSUE: "Voucher could not be applied",
-    Intent.CANCEL_ORDER: "Customer wants to cancel an order",
-    Intent.COMPLAINT_ESCALATION: "Repeated unresolved complaints",
-    Intent.HUMAN_REQUEST: "Customer asked for a human agent",
-    Intent.ACCOUNT_SECURITY: "Possible account takeover",
-    Intent.SAFETY_LEGAL: "Safety incident or legal complaint",
-    Intent.REFUND_REQUEST: "Customer requests a refund",
-    Intent.REFUND_STATUS: "Customer asks about a refund",
-    Intent.ORDER_STATUS: "Customer asks about order status",
-}
+_NO_PHOTO_RX = re.compile(
+    r"\b(?:tidak|nggak|gak|ga|enggak|belum|tdk)\s+(?:punya|ada|sempat|bisa)\s+(?:\w+\s+)?(?:foto|gambar|bukti|video)|"
+    r"\b(?:foto|gambar|bukti)(?:nya)?\s+(?:tidak|nggak|gak|ga)\s+ada|"
+    r"\b(?:no|don'?t have|do not have|didn'?t take|lost the)\s+(?:a\s+|any\s+)?(?:photos?|pictures?|proof|video)",
+    re.IGNORECASE)
 
 
 def build_case_summary(turn: TurnContext, outcome: Outcome) -> CaseSummary:
-    """Deterministic: claims come from the customer, facts only from tool results."""
-    issue = ISSUE_LABELS.get(outcome.intent, f"Customer request: {turn.text[:120]}")
+    """Deterministic: claims come from the customer, facts only from tool results (in the chat's language)."""
+    lang = "en" if turn.language == "en" else "id"
+    # open-ended questions keep the customer's own words: "Pertanyaan umum" alone would tell the agent nothing
+    label = None if outcome.intent in (Intent.FAQ, Intent.OTHER) else ISSUE_LABELS[lang].get(outcome.intent)
+    issue = label or (
+        f"Permintaan pelanggan: {turn.text[:120]}" if lang == "id" else f"Customer request: {turn.text[:120]}")
     if outcome.order_id:
         issue += f" ({outcome.order_id})"
     checked = []
     for r in turn.tool_results:
         tool = REGISTRY.get(r.tool)
-        label = tool.display.get("en") if tool else r.tool
+        label = tool.display.get(lang) if tool else r.tool
         entry = f"AI: {label} ({r.status})"
         if entry not in checked:
             checked.append(entry)
     policies = [p for p in outcome.policy_refs if p]
     if outcome.retrieval and outcome.retrieval.chunks:
         for c in outcome.retrieval.chunks[:3]:
-            ref = f"{c.meta.title} v{c.meta.version_label}" + (f", {c.meta.section_path}" if c.meta.section_path else "")
+            ref = f"{c.meta.title} v{c.meta.version_label}" + (
+                f", {c.meta.section_path}" if c.meta.section_path else "")
             if ref not in policies:
                 policies.append(ref)
     esc = outcome.escalation
+    reason = ""
+    if esc:
+        reason = REASON_LABELS[lang].get(esc.reason, esc.reason.replace("_", " ")) + (
+            f": {localize_fact(esc.detail, lang)}" if esc.detail else "")
     return CaseSummary(
         issue=issue,
         order=outcome.order_id,
-        customer_claim=outcome.customer_claim or f"Customer message: {turn.text[:300]}",
-        verified_facts=[f.removeprefix("VERIFIED: ") for f in outcome.facts],
+        customer_claim=outcome.customer_claim or (f"Pesan pelanggan: {turn.text[:300]}" if lang == "id"
+                                                  else f"Customer message: {turn.text[:300]}"),
+        verified_facts=localize_facts((f.removeprefix("VERIFIED: ") for f in outcome.facts), lang),
         relevant_policy=policies,
-        actions_taken=checked + outcome.actions_taken,
-        escalation_reason=f"{esc.reason}" + (f": {esc.detail}" if esc and esc.detail else "") if esc else "",
+        actions_taken=localize_facts(checked + outcome.actions_taken, lang),
+        escalation_reason=reason,
         recommended_next_step=esc.next_step if esc else "",
         sentiment=turn.understanding.sentiment,
         language=turn.language,
@@ -150,11 +153,13 @@ class TurnRunner:
                 recent = [(m.role, m.content) for m in reversed(prior) if m.content]
                 attachments = [a for m in msgs for a in (m.attachments or [])]
                 pending = conv.pending_action if pending_valid(conv.pending_action) else None
-                snapshot = dict(current_order_id=conv.current_order_id, summary=conv.summary,
-                                previous_intent=conv.primary_intent, language=conv.language)
+                snapshot = {"current_order_id": conv.current_order_id, "summary": conv.summary,
+                            "previous_intent": conv.primary_intent, "language": conv.language}
             text = "\n".join(m.content for m in msgs if m.content).strip()
             action = msgs[-1].action
             has_photo = any(str(a.get("mime_type", "")).startswith("image/") for a in attachments)
+            if has_photo and text == "[photo]":
+                text = ""
             await self._set_state(MessageState.PROCESSING)
 
             # 2. guards + understanding -----------------------------------------------------------------
@@ -163,7 +168,7 @@ class TurnRunner:
                                    default_lang=snapshot["language"] or customer.language)
             stages.append({"stage": "understand", "intent": und.intent.value, "source": und.source,
                            "ms": int((time.perf_counter() - started) * 1000)})
-            self._apply_overrides(und, action, pending, has_photo, pre.forced_intent)
+            flags = self._apply_overrides(und, action, pending, has_photo, pre.forced_intent, text)
 
             turn = TurnContext(
                 run_id=run_id, conversation_id=self.cid, customer_id=customer.id, customer_name=customer.name,
@@ -173,6 +178,7 @@ class TurnRunner:
                 emit=self._emit, set_state=self._set_state,
             )
             turn.internal["previous_intent"] = snapshot["previous_intent"]
+            turn.internal.update(flags)
             if pre.injection or und.injection_attempt:
                 async with session_scope() as db:
                     await audit(db, Actor(type="customer", id=customer.id, customer_id=customer.id),
@@ -182,7 +188,7 @@ class TurnRunner:
             # 3. workflow ----------------------------------------------------------------------------------
             try:
                 outcome = await asyncio.wait_for(workflow_for(und.intent)(turn), timeout=s.agent_turn_timeout_seconds)
-            except (TimeoutError, asyncio.TimeoutError):
+            except TimeoutError:
                 log.error("workflow %s timed out", und.intent)
                 outcome = tool_failure_outcome(turn, f"{und.intent.value} workflow (timeout)")
             except Exception as exc:
@@ -196,12 +202,15 @@ class TurnRunner:
                 async with session_scope() as db:
                     conv = await db.get(Conversation, self.cid)
                     assert conv is not None
-                    await escalate(
+                    case = await escalate(
                         db, conv, actor=turn.actor, reason=outcome.escalation.reason, queue=outcome.escalation.queue,
                         priority=outcome.escalation.priority, summary=build_case_summary(turn, outcome),
                         intent=outcome.intent.value, order_id=outcome.order_id,
                         risk_context=outcome.risk.for_staff() if outcome.risk else None,
                         detail=outcome.escalation.detail)
+                    # the handoff notice names the case and its expected response time
+                    turn.internal["case"] = {"reference": case.reference, "priority": case.priority,
+                                             "queue": case.queue}
 
             # 5. respond ----------------------------------------------------------------------------------
             async with session_scope() as db:
@@ -256,7 +265,7 @@ class TurnRunner:
                 conv.sentiment = und.sentiment
                 if outcome.pending_action is not None:
                     conv.pending_action = outcome.pending_action
-                elif outcome.clear_pending:
+                elif outcome.clear_pending or outcome.escalation:
                     conv.pending_action = None
                 conv.summary = digest_line(conv.summary, turn, outcome)
                 for ev in turn.internal.get("security_events", []):
@@ -276,27 +285,60 @@ class TurnRunner:
 
     @staticmethod
     def _apply_overrides(und, action: dict | None, pending: dict | None, has_photo: bool,
-                         forced: Intent | None) -> None:
+                         forced: Intent | None, text: str = "") -> dict[str, Any]:
+        """Buttons, structured complaints and open questions decide the intent before the classifier does.
+
+        Returns flags for the workflow (e.g. ``no_photo`` when the customer says they have no photo).
+        """
         action = action or {}
-        if action.get("intent"):
+        atype = action.get("type")
+        flags: dict[str, Any] = {}
+        if atype == "claim":
+            # Complaint form on the order page: reason, order and lines are explicit — never asked again.
+            und.intent = INTENT_BY_REASON.get(str(action.get("reason") or ""), Intent.REFUND_REQUEST)
+            if isinstance(action.get("order_id"), str):
+                und.entities.order_id = action["order_id"].strip().upper()
+        elif action.get("intent"):
             with contextlib.suppress(ValueError):
                 und.intent = Intent(action["intent"])
-        if action.get("type") == "handoff":
+        if atype == "handoff":
             und.intent = Intent.HUMAN_REQUEST
-        elif action.get("type") == "select_order" and pending and pending.get("intent"):
+        elif atype == "select_order":
+            if pending and pending.get("type") == "awaiting_order" and pending.get("intent"):
+                und.intent = Intent(pending["intent"])
+            elif not action.get("intent"):
+                und.intent = Intent.ORDER_STATUS  # the question expired: show that order
+        elif pending and pending.get("intent") and (
+                (atype in ("confirm", "decline") and action.get("action_id") == pending.get("id"))
+                or (atype == "select_items" and not action.get("intent"))):
             und.intent = Intent(pending["intent"])
         elif pending and not action:
-            if pending["type"] == "cancel_order" and (und.confirmation or und.intent == Intent.CANCEL_ORDER):
+            ptype, pintent = pending.get("type"), Intent(pending["intent"])
+            if ptype == "cancel_order" and (und.confirmation or und.intent == Intent.CANCEL_ORDER):
                 und.intent = Intent.CANCEL_ORDER
-            elif pending["type"] == "awaiting_photo" and has_photo:
-                und.intent = Intent(pending["intent"])
-            elif pending["type"] in ("awaiting_item", "awaiting_order") and und.intent in (
-                    Intent.OTHER, Intent.FAQ, Intent.REFUND_REQUEST):
-                und.intent = Intent(pending["intent"])
+            elif (ptype == "confirm_refund" and und.confirmation in ("yes", "no")) or (
+                    ptype == "awaiting_photo" and has_photo):
+                und.intent = pintent
+            elif ptype == "awaiting_photo" and _NO_PHOTO_RX.search(text):
+                und.intent = pintent
+                flags["no_photo"] = True
+            elif ptype in ("awaiting_item", "awaiting_order") and TurnRunner._continues(und, pending, text):
+                und.intent = pintent
         if forced is not None:
             und.intent = forced
         elif und.wants_human and und.confidence >= 0.6:
             und.intent = Intent.HUMAN_REQUEST
+        return flags
+
+    @staticmethod
+    def _continues(und, pending: dict, text: str) -> bool:
+        """Does this message answer the open "which order / which item?" question (vs. a new, clear request)?"""
+        if und.entities.order_id or und.intent.value == pending.get("intent"):
+            return True
+        if und.intent in (Intent.GREETING, Intent.THANKS) or is_small_talk(text):
+            return False
+        # "yang pertama", "kaus kakinya", "yang sepatu", "saya mau refund"
+        return und.intent in (Intent.OTHER, Intent.REFUND_REQUEST)
 
     async def _fail_turn(self) -> None:
         try:
@@ -355,28 +397,53 @@ def _relative(stages: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 class ConversationProcessor:
-    """One in-process task per conversation + a DB lease so only one process works on it."""
+    """One in-process task per conversation + a DB lease so only one process works on it.
+
+    Wake-ups are never lost: ``kick`` on a running drain sets a re-kick flag that the drain checks — with no
+    ``await`` between the check and the return — before it finishes. A sweeper (started by the first kick or by
+    ``recover``) re-kicks conversations whose customer messages stay RECEIVED for longer than
+    ``agent_stale_message_seconds`` (another process that died holding the lease, an unexpected crash).
+    """
 
     def __init__(self) -> None:
         self._tasks: dict[str, asyncio.Task] = {}
+        self._rekick: set[str] = set()
+        self._sweeper: asyncio.Task | None = None
 
     def kick(self, conversation_id: str) -> None:
         task = self._tasks.get(conversation_id)
-        if task is not None and not task.done():
+        if task is not None and not task.done() and task.get_loop() is asyncio.get_running_loop():
+            self._rekick.add(conversation_id)  # the running drain looks again before it exits
+            self._ensure_sweeper()
             return
         task = asyncio.create_task(self._drain(conversation_id), name=f"conv-{conversation_id}")
         self._tasks[conversation_id] = task
         task.add_done_callback(lambda t, cid=conversation_id: self._tasks.pop(cid, None) if self._tasks.get(cid) is t
                                else None)
+        self._ensure_sweeper()
 
     async def wait(self, conversation_id: str) -> None:
         """Wait for the current drain of a conversation (tests / HTTP ``wait=true``)."""
+        loop = asyncio.get_running_loop()
         while (task := self._tasks.get(conversation_id)) is not None:
+            if task.get_loop() is not loop:  # left over from a finished event loop (tests)
+                self._tasks.pop(conversation_id, None)
+                break
+            if task.done():
+                await asyncio.sleep(0)  # let its done-callback deregister it
+                continue
             await asyncio.shield(task)
 
     async def wait_all(self) -> None:
-        while self._tasks:
-            await asyncio.gather(*list(self._tasks.values()), return_exceptions=True)
+        """Wait for every running drain, then stop the sweeper (shutdown / tests; the next kick restarts it)."""
+        loop = asyncio.get_running_loop()
+        while True:
+            tasks = [t for t in self._tasks.values() if t.get_loop() is loop and not t.done()]
+            if not tasks:
+                break
+            await asyncio.gather(*tasks, return_exceptions=True)
+        self._tasks = {cid: t for cid, t in self._tasks.items() if not t.done() and t.get_loop() is loop}
+        await self.stop_sweeper()
 
     async def _claim_batch(self, conversation_id: str) -> list[str]:
         async with session_scope() as db:
@@ -394,23 +461,83 @@ class ConversationProcessor:
     async def _drain(self, conversation_id: str) -> None:
         try:
             for _ in range(20):  # bounded: a pathological sender cannot pin this task forever
+                self._rekick.discard(conversation_id)
                 async with session_scope() as db:
                     if not await convs.acquire_lease(db, conversation_id, PROCESSOR_ID,
                                                      ttl_s=int(get_settings().agent_turn_timeout_seconds) + 60):
-                        return  # another process owns it and will drain the queue
+                        return  # another process owns it and drains the queue (the sweeper covers its crash)
+                batch: list[str] = []
                 try:
                     batch = await self._claim_batch(conversation_id)
-                    if not batch:
-                        return
-                    await TurnRunner(conversation_id, batch).run()
+                    if batch:
+                        await TurnRunner(conversation_id, batch).run()
                 finally:
                     async with session_scope() as db:
                         await convs.release_lease(db, conversation_id, PROCESSOR_ID)
+                # No await between this check and the return: a kick that comes later sees a finished task and
+                # starts a new drain; one that came earlier set the flag and is honoured here.
+                if not batch and conversation_id not in self._rekick:
+                    return
         except Exception:
             log.exception("conversation processor crashed for %s", conversation_id)
+        finally:
+            self._rekick.discard(conversation_id)
+
+    # -- stale-message sweeper ----------------------------------------------------------------------
+    def _ensure_sweeper(self) -> None:
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+        sweeper = self._sweeper
+        if sweeper is not None and not sweeper.done() and sweeper.get_loop() is loop:
+            return
+        self._sweeper = loop.create_task(self._sweep_forever(), name="conversation-sweeper")
+
+    async def stop_sweeper(self) -> None:
+        sweeper, self._sweeper = self._sweeper, None
+        if sweeper is None or sweeper.done():
+            return
+        try:
+            same_loop = sweeper.get_loop() is asyncio.get_running_loop()
+        except RuntimeError:
+            same_loop = False
+        sweeper.cancel()
+        if same_loop:
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await sweeper
+
+    async def _sweep_forever(self) -> None:
+        s = get_settings()
+        while True:
+            await asyncio.sleep(max(0.5, s.agent_sweep_interval_seconds))
+            try:
+                for cid in await self.stale_conversations(s.agent_stale_message_seconds):
+                    task = self._tasks.get(cid)
+                    if task is None or task.done():
+                        log.warning("re-kicking conversation %s: customer message waiting > %.0f s", cid,
+                                    s.agent_stale_message_seconds)
+                        self.kick(cid)
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:  # noqa: BLE001 — the database may be restarting / swapped (tests); retry
+                log.debug("conversation sweep skipped: %s", exc)
+
+    @staticmethod
+    async def stale_conversations(older_than_s: float, limit: int = 50) -> list[str]:
+        """AI conversations with a customer message still RECEIVED (never picked up) for ``older_than_s``."""
+        cutoff = datetime.now(UTC) - timedelta(seconds=older_than_s)
+        async with session_scope() as db:
+            rows = (await db.execute(
+                select(Message.conversation_id).join(Conversation, Conversation.id == Message.conversation_id)
+                .where(Message.role == "customer", Message.state == MessageState.RECEIVED,
+                       Message.created_at < cutoff, Conversation.status == ConversationStatus.AI_ACTIVE,
+                       Conversation.ai_paused.is_(False))
+                .distinct().limit(limit))).scalars().all()
+        return list(rows)
 
     async def recover(self) -> None:
-        """On startup: fail turns interrupted by a crash, and resume queued messages."""
+        """On startup: fail turns interrupted by a crash, resume queued messages, start the sweeper."""
         async with session_scope() as db:
             stuck = (await db.execute(select(Message).where(
                 Message.role == "customer", Message.state.in_([
@@ -420,9 +547,10 @@ class ConversationProcessor:
                 # Tools are idempotent, so the customer can safely resend; don't silently re-run the turn.
                 m.state = MessageState.FAILED
                 m.error = "Interrupted by a restart"
-                await convs.append_event(db, m.conversation_id, "message.state", {"message_id": m.id, "state": "FAILED"})
-            stale_ai = (await db.execute(select(Message).where(Message.role == "ai",
-                                                               Message.state == MessageState.GENERATING))).scalars().all()
+                await convs.append_event(db, m.conversation_id, "message.state",
+                                         {"message_id": m.id, "state": "FAILED"})
+            stale_ai = (await db.execute(select(Message).where(
+                Message.role == "ai", Message.state == MessageState.GENERATING))).scalars().all()
             for m in stale_ai:
                 m.state = MessageState.FAILED
                 m.content = m.content or "…"
@@ -430,6 +558,7 @@ class ConversationProcessor:
                 Message.role == "customer", Message.state == MessageState.RECEIVED).distinct())).scalars().all()
         for cid in pending:
             self.kick(cid)
+        self._ensure_sweeper()
 
 
 processor = ConversationProcessor()
