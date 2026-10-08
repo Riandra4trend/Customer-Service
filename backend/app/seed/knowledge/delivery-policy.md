@@ -2,7 +2,7 @@
 
 Versi 2.3, berlaku sejak 15 Juni 2026.
 
-Kebijakan ini menjelaskan cara paket dikirim dari toko ke alamat Anda: pilihan ekspedisi, nomor resi, estimasi tiba, paket terlambat atau hilang, bukti pengantaran, perubahan alamat, dan gratis ongkir. Batas waktu komplain dan nilai refund diatur dalam Kebijakan Pengembalian Barang dan Dana.
+Kebijakan ini menjelaskan cara paket dikirim dari toko ke alamat Anda: pilihan ekspedisi, nomor resi, estimasi tiba, paket terlambat atau hilang, bukti pengantaran, perubahan alamat, dan gratis ongkir. Batas waktu komplain dan nilai refund diatur dalam Kebijakan Pengembalian Barang dan Dana. Pengantaran pesanan makanan oleh driver di layanan Makanan diatur terpisah dalam Kebijakan Pengantaran Makanan.
 
 ## 1. Ekspedisi dan layanan pengiriman apa saja yang tersedia?
 

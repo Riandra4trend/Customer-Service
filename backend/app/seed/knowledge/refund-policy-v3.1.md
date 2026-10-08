@@ -2,7 +2,7 @@
 
 Versi 3.1, berlaku sejak 1 Agustus 2026. Menggantikan versi 3.0.
 
-Kebijakan ini mengatur komplain atas barang yang Anda beli dari toko di marketplace kami dan pengembalian dana (refund) untuk komplain yang disetujui. Kebijakan ini berlaku untuk semua metode pembayaran: e-wallet, kartu kredit atau debit, transfer bank atau virtual account, dan bayar di tempat (COD). Langkah mengajukan komplain dari halaman pesanan dijelaskan dalam Panduan Komplain dan Garansi Produk.
+Kebijakan ini mengatur komplain atas barang yang Anda beli dari toko di marketplace kami dan pengembalian dana (refund) untuk komplain yang disetujui. Kebijakan ini berlaku untuk semua metode pembayaran: e-wallet, kartu kredit atau debit, transfer bank atau virtual account, dan bayar di tempat (COD). Langkah mengajukan komplain dari halaman pesanan dijelaskan dalam Panduan Komplain dan Garansi Produk. Komplain pesanan makanan dari restoran di layanan Makanan diatur terpisah dalam Kebijakan Refund Pesanan Makanan.
 
 ## 1. Apa yang berubah dari versi 3.0?
 

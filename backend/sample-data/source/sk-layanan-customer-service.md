@@ -2,17 +2,17 @@
 
 Versi 1.0, berlaku sejak 1 September 2026.
 
-Syarat dan ketentuan ini mengatur layanan customer service di aplikasi, baik oleh asisten AI maupun agen customer service manusia, termasuk kapan percakapan diteruskan kepada agen serta hak dan kewajiban Anda. Dokumen ini dibaca bersama Syarat Layanan, Kebijakan Pengembalian Barang dan Dana, Kebijakan Pembatalan Pesanan, Syarat dan Ketentuan Voucher, dan Syarat dan Ketentuan Kompensasi.
+Syarat dan ketentuan ini mengatur layanan customer service di aplikasi, baik oleh asisten AI maupun agen customer service manusia, termasuk kapan percakapan diteruskan kepada agen serta hak dan kewajiban Anda. Dokumen ini berlaku untuk layanan Belanja dan Makanan, dan dibaca bersama Syarat Layanan, kebijakan pesanan kedua layanan, Syarat dan Ketentuan Voucher, serta Syarat dan Ketentuan Kompensasi.
 
 ## 1. Layanan apa saja yang tersedia?
 
-Customer service hanya dapat dihubungi melalui chat di aplikasi. Waspadai pihak yang mengaku sebagai customer service di luar aplikasi, misalnya melalui telepon, pesan, atau media sosial. Customer service membantu Anda terkait pesanan, pengiriman, komplain dan refund, pembatalan, voucher, pembayaran, akun, dan Program Loyalitas Member.
+Customer service hanya dapat dihubungi melalui chat di aplikasi. Waspadai pihak yang mengaku sebagai customer service di luar aplikasi, misalnya melalui telepon, pesan, atau media sosial. Customer service membantu Anda terkait pesanan di layanan Belanja dan Makanan, pengiriman paket, pengantaran makanan, komplain dan refund, pembatalan, voucher, pembayaran, akun, dan Program Loyalitas Member.
 
 Setiap percakapan dimulai dengan asisten AI, yaitu asisten virtual yang menjawab pertanyaan umum dan menyelesaikan kasus sederhana secara langsung. Agen customer service adalah petugas manusia yang menangani kasus kompleks, kasus yang memerlukan peninjauan tambahan, dan permintaan Anda untuk berbicara dengan agen.
 
 ## 2. Kapan layanan customer service tersedia?
 
-Jadwal layanan customer service adalah sebagai berikut:
+Jadwal layanan customer service untuk layanan Belanja dan Makanan adalah sebagai berikut:
 
 - Asisten AI tersedia 24 jam setiap hari.
 - Agen customer service manusia tersedia setiap hari pukul 06.00-24.00 WIB, termasuk hari libur.
@@ -25,6 +25,7 @@ Di luar jam layanan agen, asisten AI tetap menangani pertanyaan umum dan kasus s
 Asisten AI dapat membantu Anda untuk:
 
 - Melacak paket, termasuk ekspedisi, nomor resi, estimasi tiba, dan riwayat perjalanan paket.
+- Memantau pesanan makanan, termasuk status restoran, driver yang mengantar, dan estimasi tiba.
 - Menjelaskan kebijakan dengan menyebutkan dokumen resmi yang menjadi dasarnya.
 - Memeriksa syarat voucher yang belum terpenuhi.
 - Memeriksa kelayakan komplain dan memproses refund klaim bernilai kecil yang memenuhi kebijakan.
@@ -56,6 +57,7 @@ Percakapan diteruskan dari asisten AI kepada agen customer service dalam situasi
 - Keluhan berulang yang belum terselesaikan.
 - Komplain bernilai besar atau komplain yang memerlukan peninjauan tambahan.
 - Paket terlambat lebih dari 2 hari dari estimasi tiba.
+- Pesanan makanan terlambat 45 menit atau lebih dari estimasi tiba.
 - Asisten AI tidak cukup yakin untuk menjawab atau menyelesaikan kasus.
 
 Saat percakapan diteruskan, Anda menerima nomor kasus, perkiraan waktu tunggu, dan jam layanan agen. Selama menunggu, posisi antrean ditampilkan di chat. Agen melihat seluruh riwayat percakapan beserta ringkasan dari asisten AI, sehingga Anda tidak perlu mengulang penjelasan.
@@ -73,20 +75,21 @@ Agen menangani kasus berdasarkan tingkat prioritas. Target waktu respons agen se
 - Prioritas sedang: 4 jam.
 - Prioritas rendah: 1x24 jam.
 
-Tingkat prioritas ditentukan sistem berdasarkan jenis dan urgensi kasus. Keselamatan, masalah hukum, dan keamanan akun termasuk kasus mendesak. Sesuai Program Loyalitas Member, percakapan member Platinum dilayani lebih dulu dibanding percakapan lain dengan prioritas yang sama. Target waktu respons adalah sasaran layanan, bukan jaminan.
+Tingkat prioritas ditentukan sistem berdasarkan jenis dan urgensi kasus. Keselamatan, keamanan pangan, masalah hukum, dan keamanan akun termasuk kasus mendesak, sedangkan laporan pesanan makanan yang terlambat parah ditangani dengan prioritas tinggi. Sesuai Program Loyalitas Member, percakapan member Platinum dilayani lebih dulu dibanding percakapan lain dengan prioritas yang sama. Target waktu respons adalah sasaran layanan, bukan jaminan.
 
 ## 8. Bukti dan lampiran apa yang dapat dikirim?
 
 Anda dapat melampirkan hingga 4 foto dalam setiap pesan sebagai bukti, dalam format JPG, PNG, atau WEBP dengan ukuran maksimal 8 MB per foto. Video dan dokumen tidak dapat dilampirkan, sehingga kirimkan tangkapan layar dari video unboxing sebagai foto.
 
-- Komplain dengan nilai klaim di atas Rp50.000 wajib dilengkapi foto atau video unboxing.
-- Foto bukti sebaiknya memperlihatkan barang, label pengiriman, dan nomor resi.
+- Komplain barang dengan nilai klaim di atas Rp50.000 wajib dilengkapi foto atau video unboxing.
+- Komplain pesanan makanan dengan nilai klaim di atas Rp30.000 wajib dilengkapi foto makanan.
+- Foto bukti sebaiknya memperlihatkan barang, label pengiriman, dan nomor resi, atau makanan beserta kemasan dan label pesanan dari restoran.
 - Foto bukti harus asli dan berasal dari pesanan yang diklaim.
 - Jangan melampirkan foto kartu pembayaran atau tangkapan layar yang memuat kata sandi atau kode OTP.
 
 ## 9. Apa kewajiban pelanggan saat menggunakan layanan?
 
-Saat menggunakan layanan customer service, Anda wajib memakai bahasa yang sopan tanpa hinaan atau pelecehan terhadap agen, kurir, maupun penjual. Berikan informasi yang benar, ajukan komplain sesuai kejadian sebenarnya, dan jaga kerahasiaan kata sandi, kode OTP, serta PIN Anda.
+Saat menggunakan layanan customer service, Anda wajib memakai bahasa yang sopan tanpa hinaan atau pelecehan terhadap agen, kurir, driver, penjual, maupun restoran. Berikan informasi yang benar, ajukan komplain sesuai kejadian sebenarnya, dan jaga kerahasiaan kata sandi, kode OTP, serta PIN Anda.
 
 Pelanggaran etika atau komplain yang tidak benar ditindaklanjuti sesuai Syarat Layanan, termasuk pembatasan atau penangguhan akun. Akun berstatus Dalam Peninjauan tetap dapat berbelanja, tetapi komplain dan refund memerlukan peninjauan tambahan.
 

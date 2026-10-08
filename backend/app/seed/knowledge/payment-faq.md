@@ -2,11 +2,11 @@
 
 Versi 1.2, berlaku sejak 10 Juli 2026.
 
-FAQ ini menjawab pertanyaan yang sering diajukan tentang metode pembayaran, batas waktu pembayaran, pembayaran gagal, tagihan ganda, dan waktu pengembalian dana.
+FAQ ini menjawab pertanyaan yang sering diajukan tentang metode pembayaran di layanan Belanja dan Makanan, batas waktu pembayaran, pembayaran gagal, tagihan ganda, dan waktu pengembalian dana.
 
 ## Metode pembayaran apa saja yang tersedia?
 
-Kami menerima pembayaran melalui transfer bank virtual account, e-wallet, kartu kredit atau kartu debit, dan bayar di tempat (COD) untuk pesanan yang memenuhi syarat. Saldo akun dari refund dapat dipakai untuk memotong total pembayaran pesanan berikutnya. Metode yang tersedia untuk pesanan Anda ditampilkan di halaman checkout.
+Untuk pesanan Belanja, kami menerima pembayaran melalui transfer bank virtual account, e-wallet, kartu kredit atau kartu debit, dan bayar di tempat (COD) untuk pesanan yang memenuhi syarat. Untuk pesanan Makanan, metode yang tersedia adalah e-wallet, kartu kredit atau kartu debit, dan tunai kepada driver; virtual account tidak tersedia untuk pesanan makanan. Saldo akun dari refund dapat dipakai untuk memotong total pembayaran pesanan berikutnya. Metode yang tersedia untuk pesanan Anda ditampilkan di halaman checkout.
 
 ## Berapa lama batas waktu pembayaran virtual account?
 
@@ -22,6 +22,10 @@ Ikuti langkah berikut:
 4) Pastikan nominal transfer sama persis dengan total tagihan.
 
 Setelah pembayaran diterima, status pesanan berubah menjadi Menunggu diproses penjual, biasanya dalam beberapa menit. Anda tidak perlu mengirim bukti transfer karena pembayaran virtual account terverifikasi otomatis.
+
+## Bisakah bayar pesanan makanan dengan tunai atau virtual account?
+
+Pesanan makanan dapat dibayar tunai kepada driver saat makanan tiba, sebesar total yang tertera di aplikasi, jadi siapkan uang pas. Pesanan makanan juga dapat dibayar dengan e-wallet atau kartu kredit dan debit, dan langsung diteruskan ke restoran setelah pembayaran berhasil. Virtual account dan transfer bank tidak tersedia untuk pesanan makanan, karena restoran harus segera memasak setelah pesanan dibuat. Refund pesanan makanan yang dibayar tunai diberikan sebagai saldo akun.
 
 ## Apakah bisa bayar di tempat (COD)?
 
@@ -41,7 +45,7 @@ Terkadang penyedia pembayaran menahan dana sementara (otorisasi) walaupun transa
 
 ## Ke mana dana dikembalikan untuk pesanan COD?
 
-Dana refund untuk pesanan COD dikembalikan sebagai saldo akun, karena pesanan COD dibayar tunai kepada kurir. Saldo akun dari refund masuk instan, paling lambat 1x24 jam. Saldo akun dapat dipakai untuk pesanan berikutnya, tetapi tidak dapat dicairkan menjadi uang tunai. Pembatalan pesanan COD sebelum paket dikirim tidak memerlukan pengembalian dana karena belum ada pembayaran.
+Dana refund untuk pesanan COD dikembalikan sebagai saldo akun, karena pesanan COD dibayar tunai kepada kurir. Hal yang sama berlaku untuk pesanan makanan yang dibayar tunai kepada driver. Saldo akun dari refund masuk instan, paling lambat 1x24 jam. Saldo akun dapat dipakai untuk pesanan berikutnya, tetapi tidak dapat dicairkan menjadi uang tunai. Pembatalan pesanan COD sebelum paket dikirim tidak memerlukan pengembalian dana karena belum ada pembayaran.
 
 ## Berapa lama refund masuk sesuai metode pembayaran?
 

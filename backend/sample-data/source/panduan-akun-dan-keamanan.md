@@ -2,11 +2,11 @@
 
 Versi 1.0, berlaku sejak 1 September 2026.
 
-Panduan ini menjelaskan cara mendaftar, menjaga keamanan, dan mengelola akun Anda di marketplace kami, mulai dari kode OTP hingga penghapusan akun. Panduan ini ditujukan bagi seluruh pembeli dan melengkapi Syarat Layanan serta FAQ Umum.
+Panduan ini menjelaskan cara mendaftar, menjaga keamanan, dan mengelola akun Anda di aplikasi kami, mulai dari kode OTP hingga penghapusan akun. Satu akun dipakai untuk layanan Belanja dan layanan Makanan. Panduan ini ditujukan bagi seluruh pembeli dan melengkapi Syarat Layanan serta FAQ Umum.
 
 ## 1. Bagaimana cara mendaftar dan memverifikasi akun?
 
-Akun dibuat dengan nomor telepon yang aktif. Saat Anda mendaftar, kami mengirimkan kode OTP melalui SMS atau aplikasi pesan instan ke nomor telepon tersebut. Setelah kode OTP dimasukkan dan verifikasi berhasil, akun Anda aktif dan dapat langsung dipakai untuk berbelanja.
+Akun dibuat dengan nomor telepon yang aktif. Saat Anda mendaftar, kami mengirimkan kode OTP melalui SMS atau aplikasi pesan instan ke nomor telepon tersebut. Setelah kode OTP dimasukkan dan verifikasi berhasil, akun Anda aktif dan dapat langsung dipakai untuk berbelanja dan memesan makanan.
 
 Kami menyarankan Anda menambahkan alamat email ke akun. Email dipakai untuk mengirim notifikasi login, invoice pesanan, dan informasi komplain, serta membantu verifikasi identitas jika Anda kehilangan akses ke nomor telepon.
 
@@ -32,7 +32,7 @@ Kode OTP bank atau kode 3-D Secure untuk pembayaran kartu hanya dimasukkan di ha
 
 ## 3. Bagaimana mengamankan akun dari OTP palsu?
 
-Penipu sering mengaku sebagai customer service, kurir, penjual, atau panitia hadiah, lalu meminta kode OTP dengan alasan verifikasi, pembatalan pesanan, atau pencairan hadiah. Pesan seperti ini adalah penipuan. Lindungi akun Anda dengan langkah berikut:
+Penipu sering mengaku sebagai customer service, kurir, driver, penjual, restoran, atau panitia hadiah, lalu meminta kode OTP dengan alasan verifikasi, pembatalan pesanan, atau pencairan hadiah. Pesan seperti ini adalah penipuan. Lindungi akun Anda dengan langkah berikut:
 
 - Jangan pernah memberikan kode OTP, kata sandi, atau PIN kepada pihak lain, termasuk orang yang mengaku dari marketplace.
 - Abaikan pesan OTP palsu atau tautan yang meminta Anda login di luar aplikasi.
@@ -76,7 +76,7 @@ Jika nomor telepon lama sudah tidak aktif atau kartu SIM hilang, kode OTP untuk 
 Setiap akun memiliki salah satu dari tiga status berikut:
 
 - Aktif: akun berfungsi normal dan seluruh fitur dapat dipakai.
-- Dalam Peninjauan: akun tetap dapat dipakai untuk berbelanja, tetapi komplain dan refund memerlukan peninjauan tambahan oleh tim customer service.
+- Dalam Peninjauan: akun tetap dapat dipakai untuk berbelanja dan memesan makanan, tetapi komplain dan refund memerlukan peninjauan tambahan oleh tim customer service.
 - Ditangguhkan: akun tidak dapat membuat pesanan, dan Anda dapat menghubungi customer service untuk mengajukan keberatan.
 
 Status Dalam Peninjauan bukan berarti akun Anda diblokir. Keputusan atas komplain yang ditinjau disampaikan melalui percakapan yang sama. Sesuai Syarat Layanan, akun dapat dibatasi atau ditangguhkan jika terindikasi melanggar ketentuan, termasuk penyalahgunaan voucher atau komplain.
@@ -93,4 +93,4 @@ Cara menghapus akun adalah melalui menu Akun > Pengaturan > Hapus Akun. Perminta
 
 Kami mengelola data pribadi Anda sesuai Undang-Undang Pelindungan Data Pribadi. Transkrip percakapan dengan customer service, termasuk percakapan dengan asisten AI, disimpan selama 12 bulan untuk menjaga kualitas layanan dan menyelesaikan sengketa.
 
-Penjual dan ekspedisi hanya menerima data yang diperlukan untuk mengirim pesanan, yaitu nama penerima, alamat, dan nomor telepon. Jangan menuliskan kata sandi, kode OTP, PIN, atau nomor kartu lengkap di chat customer service maupun chat penjual.
+Penjual dan ekspedisi hanya menerima data yang diperlukan untuk mengirim pesanan, yaitu nama penerima, alamat, dan nomor telepon. Restoran dan driver hanya menerima nama dan alamat pengantaran pesanan makanan, sedangkan nomor telepon Anda disamarkan saat driver menghubungi Anda. Jangan menuliskan kata sandi, kode OTP, PIN, atau nomor kartu lengkap di chat customer service maupun chat penjual.

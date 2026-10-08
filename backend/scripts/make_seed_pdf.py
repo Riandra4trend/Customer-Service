@@ -22,49 +22,57 @@ TITLE = "Syarat Layanan"
 META = "Versi 4.0, berlaku sejak 1 Januari 2026."
 SECTIONS = [
     ("1. Ketentuan Umum", [
-        ("Syarat Layanan ini mengatur penggunaan marketplace kami oleh pembeli, mulai dari mencari produk, memesan, "
-         "membayar, menerima kiriman, hingga menggunakan layanan customer service. Dengan menggunakan aplikasi, Anda "
-         "menyetujui Syarat Layanan ini beserta kebijakan terkait, yaitu Kebijakan Pengembalian Barang dan Dana, "
-         "Kebijakan Pengiriman, Kebijakan Pembatalan Pesanan, dan Syarat dan Ketentuan Voucher."),
+        ("Syarat Layanan ini mengatur penggunaan aplikasi kami oleh pelanggan, baik untuk berbelanja barang dari toko "
+         "di layanan Belanja maupun memesan makanan dari restoran mitra di layanan Makanan, mulai dari mencari produk "
+         "atau menu, memesan, membayar, menerima pesanan, hingga menggunakan layanan customer service. Dengan "
+         "menggunakan aplikasi, Anda menyetujui Syarat Layanan ini beserta kebijakan terkait, yaitu Kebijakan "
+         "Pengembalian Barang dan Dana, Kebijakan Pengiriman, Kebijakan Pembatalan Pesanan, kebijakan pesanan "
+         "makanan, dan Syarat dan Ketentuan Voucher."),
         ("Kami dapat memperbarui Syarat Layanan ini. Versi terbaru selalu tersedia di aplikasi dan berlaku sejak "
          "tanggal efektif yang tercantum."),
     ]),
     ("2. Akun Pengguna", [
-        ("Anda bertanggung jawab menjaga kerahasiaan kata sandi dan kode OTP akun Anda. Kami tidak pernah meminta "
-         "kode OTP, kata sandi, atau PIN melalui telepon, pesan, atau media sosial."),
+        ("Satu akun dipakai untuk layanan Belanja dan layanan Makanan. Anda bertanggung jawab menjaga kerahasiaan "
+         "kata sandi dan kode OTP akun Anda. Kami tidak pernah meminta kode OTP, kata sandi, atau PIN melalui "
+         "telepon, pesan, atau media sosial."),
         ("Kami dapat membatasi atau menangguhkan akun yang terindikasi melanggar Syarat Layanan, termasuk "
          "penyalahgunaan voucher, promosi, atau komplain."),
     ]),
-    ("3. Peran Marketplace, Penjual, dan Ekspedisi", [
-        ("Kami menyediakan platform yang mempertemukan pembeli dengan toko. Penjual bertanggung jawab atas "
-         "keakuratan deskripsi produk, harga, stok, kualitas barang, dan garansi toko. Pengiriman dilakukan oleh "
-         "ekspedisi mitra yang Anda pilih saat checkout."),
-        ("Pembayaran Anda disimpan oleh marketplace dan baru diteruskan kepada penjual setelah pesanan berstatus "
-         "Selesai. Dengan cara ini, dana untuk komplain yang disetujui dapat dikembalikan kepada Anda."),
+    ("3. Peran Aplikasi, Penjual, Restoran, dan Mitra Pengiriman", [
+        ("Kami menyediakan platform yang mempertemukan pelanggan dengan toko dan restoran mitra. Penjual bertanggung "
+         "jawab atas keakuratan deskripsi produk, harga, stok, kualitas barang, dan garansi toko. Restoran "
+         "bertanggung jawab atas menu, harga menu, kualitas dan keamanan makanan, serta informasi halal dan alergen. "
+         "Paket dikirim oleh ekspedisi mitra yang Anda pilih saat checkout, sedangkan pesanan makanan diantar oleh "
+         "driver mitra."),
+        ("Pembayaran Anda disimpan oleh aplikasi dan baru diteruskan kepada penjual atau restoran setelah pesanan "
+         "berstatus Selesai. Dengan cara ini, dana untuk komplain yang disetujui dapat dikembalikan kepada Anda."),
     ]),
     ("4. Pesanan, Harga, dan Biaya", [
-        ("Harga barang ditetapkan oleh penjual. Total pembayaran terdiri dari subtotal harga barang, ongkos kirim, "
-         "dan biaya layanan, dikurangi potongan voucher dan potongan ongkos kirim jika ada. Biaya layanan sebesar "
-         "Rp1.000 untuk setiap pesanan."),
-        ("Pesanan dianggap sah setelah pembayaran berhasil atau, untuk pesanan bayar di tempat (COD), setelah "
-         "pesanan dikonfirmasi. Barang dari toko yang berbeda diproses sebagai pesanan terpisah."),
+        ("Harga barang ditetapkan oleh penjual, dan harga menu ditetapkan oleh restoran. Total pembayaran terdiri "
+         "dari subtotal, ongkos kirim, dan biaya layanan, dikurangi potongan voucher dan potongan ongkos kirim jika "
+         "ada. Biaya layanan sebesar Rp1.000 untuk setiap pesanan Belanja dan Rp2.000 untuk setiap pesanan Makanan."),
+        ("Pesanan dianggap sah setelah pembayaran berhasil atau, untuk pesanan bayar di tempat (COD atau tunai), "
+         "setelah pesanan dikonfirmasi. Barang dari toko yang berbeda diproses sebagai pesanan terpisah, dan satu "
+         "pesanan makanan hanya berisi menu dari satu restoran."),
     ]),
     ("5. Pembayaran", [
-        ("Pembayaran dapat dilakukan melalui transfer bank virtual account, e-wallet, kartu kredit atau debit, dan "
-         "bayar di tempat untuk pesanan yang memenuhi syarat. Pesanan virtual account yang tidak dibayar dalam "
-         "24 jam dibatalkan otomatis."),
+        ("Pesanan Belanja dapat dibayar melalui transfer bank virtual account, e-wallet, kartu kredit atau debit, dan "
+         "bayar di tempat untuk pesanan yang memenuhi syarat. Pesanan Makanan dapat dibayar dengan e-wallet, kartu "
+         "kredit atau debit, atau tunai kepada driver. Pesanan virtual account yang tidak dibayar dalam 24 jam "
+         "dibatalkan otomatis."),
         "Tagihan ganda yang terverifikasi dikembalikan penuh ke metode pembayaran asal.",
     ]),
-    ("6. Pengiriman", [
+    ("6. Pengiriman dan Pengantaran", [
         ("Estimasi tiba merupakan perkiraan dan bukan jaminan waktu tiba. Ketentuan nomor resi, keterlambatan, "
-         "paket hilang, dan bukti pengantaran diatur dalam Kebijakan Pengiriman."),
+         "paket hilang, dan bukti pengantaran paket diatur dalam Kebijakan Pengiriman, sedangkan pengantaran "
+         "pesanan makanan oleh driver diatur dalam Kebijakan Pengantaran Makanan."),
     ]),
     ("7. Komplain dan Pengembalian Dana", [
-        ("Komplain atas barang yang diterima diajukan melalui halaman pesanan atau fitur customer service di "
-         "aplikasi, sesuai batas waktu dalam Kebijakan Pengembalian Barang dan Dana. Asisten AI menangani "
-         "pertanyaan umum dan kasus sederhana, sedangkan kasus kompleks diteruskan kepada agen customer service."),
-        ("Keputusan atas komplain mengikuti Kebijakan Pengembalian Barang dan Dana yang berlaku pada saat komplain "
-         "diajukan."),
+        ("Komplain atas barang atau makanan yang diterima diajukan melalui halaman pesanan atau fitur customer "
+         "service di aplikasi, sesuai batas waktu dalam Kebijakan Pengembalian Barang dan Dana untuk pesanan Belanja "
+         "dan Kebijakan Refund Pesanan Makanan untuk pesanan Makanan. Asisten AI menangani pertanyaan umum dan kasus "
+         "sederhana, sedangkan kasus kompleks diteruskan kepada agen customer service."),
+        "Keputusan atas komplain mengikuti kebijakan yang berlaku pada saat komplain diajukan.",
     ]),
     ("8. Larangan Penggunaan", [
         ("Anda dilarang membuat pesanan fiktif, menulis ulasan yang tidak jujur, memakai beberapa akun untuk "

@@ -2,17 +2,17 @@
 
 Versi 1.0, berlaku sejak 1 September 2026.
 
-Syarat dan ketentuan ini mengatur Program Loyalitas Member, yaitu program tingkatan member (tier) yang memberikan voucher dan manfaat layanan kepada pembeli berdasarkan riwayat belanja di marketplace kami. Ketentuan ini berlaku bagi setiap pemegang akun dan dibaca bersama Syarat Layanan, Syarat dan Ketentuan Voucher, dan Kebijakan Pengembalian Barang dan Dana.
+Syarat dan ketentuan ini mengatur Program Loyalitas Member, yaitu program tingkatan member (tier) yang memberikan voucher dan manfaat layanan kepada pelanggan berdasarkan riwayat pesanan di layanan Belanja dan layanan Makanan. Ketentuan ini berlaku bagi setiap pemegang akun dan dibaca bersama Syarat Layanan, Syarat dan Ketentuan Voucher, dan Kebijakan Pengembalian Barang dan Dana.
 
 ## 1. Apa itu Program Loyalitas Member?
 
-Program Loyalitas Member berlaku otomatis untuk setiap akun, tanpa pendaftaran dan tanpa biaya. Tingkatan member ditentukan oleh sistem dari riwayat pesanan yang selesai, bukan dari pengumpulan poin.
+Program Loyalitas Member berlaku otomatis untuk setiap akun, tanpa pendaftaran dan tanpa biaya. Tingkatan member ditentukan oleh sistem dari riwayat pesanan yang selesai, bukan dari pengumpulan poin. Pesanan belanja dan pesanan makanan sama-sama dihitung.
 
 Tingkatan member dan manfaatnya melekat pada satu akun. Tingkatan member tidak dapat dipindahkan atau digabungkan dengan akun lain, dan tidak dapat ditukar dengan uang. Tingkatan member tidak mengubah ketentuan komplain, refund, pembatalan, maupun voucher.
 
 ## 2. Apa saja tingkatan member?
 
-Program Loyalitas Member memiliki empat tingkatan, dari yang terendah hingga tertinggi: Regular, Silver, Gold, dan Platinum. Syarat setiap tingkatan dihitung dari pesanan selesai dalam 90 hari terakhir:
+Program Loyalitas Member memiliki empat tingkatan, dari yang terendah hingga tertinggi: Regular, Silver, Gold, dan Platinum. Syarat setiap tingkatan dihitung dari pesanan selesai dalam 90 hari terakhir, baik pesanan Belanja maupun pesanan Makanan:
 
 - Regular: tingkatan dasar untuk akun baru dan akun yang belum memenuhi syarat Silver.
 - Silver: paling sedikit 5 pesanan selesai atau total belanja selesai paling sedikit Rp750.000.
@@ -36,7 +36,7 @@ Tingkatan member tidak berubah di tengah bulan, walaupun Anda sudah memenuhi sya
 
 ## 4. Apa manfaat setiap tingkatan?
 
-Manfaat diberikan dalam bentuk voucher yang masuk ke akun Anda pada awal bulan, ditambah manfaat layanan untuk member Platinum. Setiap voucher gratis ongkir member memotong ongkos kirim maksimal Rp20.000 dengan minimum belanja Rp50.000.
+Manfaat diberikan dalam bentuk voucher yang masuk ke akun Anda pada awal bulan, ditambah manfaat layanan untuk member Platinum. Setiap voucher gratis ongkir member memotong ongkos kirim maksimal Rp20.000 dengan minimum belanja Rp50.000, dan dapat dipakai untuk pesanan Belanja maupun pesanan Makanan.
 
 ### 4.1 Regular
 
@@ -53,6 +53,10 @@ Member Gold mendapat 2 voucher gratis ongkir setiap bulan, voucher ulang tahun s
 ### 4.4 Platinum
 
 Member Platinum mendapat 4 voucher gratis ongkir setiap bulan, voucher ulang tahun senilai Rp50.000, akses lebih awal ke promo musiman, dan prioritas antrean customer service. Dengan prioritas antrean, percakapan member Platinum yang diteruskan kepada agen dilayani lebih dulu dibanding percakapan lain dengan tingkat urgensi yang sama.
+
+### 4.5 Apakah voucher gratis ongkir member berlaku untuk pesan makanan?
+
+Ya. Manfaat member Silver, Gold, dan Platinum berlaku di layanan Belanja dan layanan Makanan. Voucher gratis ongkir member dapat dipakai untuk ongkir pesanan makanan dari restoran maupun ongkos kirim paket dari toko, dengan potongan maksimal Rp20.000 dan minimum belanja Rp50.000. Voucher ulang tahun juga dapat dipakai di kedua layanan. Prioritas antrean customer service untuk member Platinum berlaku untuk semua kasus, termasuk kasus pesanan makanan.
 
 ## 5. Bagaimana cara naik ke tier Gold atau Platinum?
 

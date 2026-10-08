@@ -2,13 +2,13 @@
 
 Versi 1.0, berlaku sejak 1 September 2026.
 
-Panduan ini menjelaskan cara membayar dengan setiap metode pembayaran, cara kerja saldo akun, dan langkah yang perlu Anda lakukan jika pembayaran gagal atau tertagih dua kali. Panduan ini melengkapi FAQ Pembayaran, Kebijakan Pengembalian Barang dan Dana, dan Kebijakan Pembatalan Pesanan.
+Panduan ini menjelaskan cara membayar dengan setiap metode pembayaran di layanan Belanja dan Makanan, cara kerja saldo akun, dan langkah yang perlu Anda lakukan jika pembayaran gagal atau tertagih dua kali. Panduan ini melengkapi FAQ Pembayaran, Kebijakan Pengembalian Barang dan Dana, dan Kebijakan Pembatalan Pesanan.
 
 ## 1. Metode pembayaran apa saja yang bisa dipakai?
 
-Kami menerima empat metode pembayaran: transfer bank virtual account, e-wallet, kartu kredit atau debit, dan bayar di tempat (COD) untuk pesanan yang memenuhi syarat. Saldo akun dapat dipakai untuk memotong total pembayaran pesanan berikutnya.
+Untuk pesanan Belanja, kami menerima empat metode pembayaran: transfer bank virtual account, e-wallet, kartu kredit atau debit, dan bayar di tempat (COD) untuk pesanan yang memenuhi syarat. Untuk pesanan Makanan, metode yang tersedia adalah e-wallet, kartu kredit atau debit, dan tunai kepada driver; virtual account tidak tersedia untuk pesanan makanan. Saldo akun dapat dipakai untuk memotong total pembayaran pesanan berikutnya.
 
-Total pembayaran terdiri dari subtotal harga barang, ongkos kirim, dan biaya layanan Rp1.000, dikurangi potongan voucher dan potongan ongkos kirim jika ada. Sebagian voucher hanya berlaku untuk metode pembayaran tertentu sesuai Syarat dan Ketentuan Voucher. Metode pembayaran tidak dapat diganti setelah pesanan dibuat.
+Total pembayaran terdiri dari subtotal harga barang atau menu, ongkos kirim, dan biaya layanan (Rp1.000 per pesanan Belanja, Rp2.000 per pesanan Makanan), dikurangi potongan voucher dan potongan ongkos kirim jika ada. Sebagian voucher hanya berlaku untuk metode pembayaran tertentu sesuai Syarat dan Ketentuan Voucher. Metode pembayaran tidak dapat diganti setelah pesanan dibuat.
 
 ## 2. Bagaimana cara membayar dengan e-wallet?
 
@@ -24,7 +24,7 @@ Jika pembayaran kartu gagal, pastikan data kartu benar dan limit mencukupi, lalu
 
 ## 4. Bagaimana cara membayar dengan virtual account?
 
-Setelah checkout, aplikasi menampilkan nomor virtual account untuk pesanan Anda. Tekan Bayar pada pesanan di tab Belum Bayar untuk melihat nomor virtual account, total tagihan, dan batas waktunya. Lakukan transfer dengan nominal yang sama persis dalam 24 jam sejak pesanan dibuat.
+Virtual account hanya tersedia untuk pesanan Belanja. Setelah checkout, aplikasi menampilkan nomor virtual account untuk pesanan Anda. Tekan Bayar pada pesanan di tab Belum Bayar untuk melihat nomor virtual account, total tagihan, dan batas waktunya. Lakukan transfer dengan nominal yang sama persis dalam 24 jam sejak pesanan dibuat.
 
 Pesanan virtual account yang belum dibayar dalam 24 jam dibatalkan otomatis dan pindah ke tab Dibatalkan. Setelah transfer diterima, status pesanan berubah menjadi Menunggu diproses penjual. Jika Anda sudah mentransfer tetapi status tidak berubah, hubungi customer service dan lampirkan bukti transfer. Refund untuk pembayaran virtual account dikirim ke rekening bank Anda dalam 1-3 hari kerja.
 
@@ -32,11 +32,11 @@ Pesanan virtual account yang belum dibayar dalam 24 jam dibatalkan otomatis dan 
 
 COD tersedia jika pilihan tersebut muncul di halaman checkout. Ketersediaannya bergantung pada alamat tujuan, layanan ekspedisi, toko, dan total belanja. Pesanan COD diteruskan ke penjual setelah dikonfirmasi, dan pembayaran dilakukan tunai kepada kurir saat paket diterima.
 
-Bayarkan hanya sebesar total yang tertera di aplikasi dan siapkan uang pas. Pembatalan pesanan COD sebelum paket dikirim tidak memerlukan pengembalian dana. Jika pesanan COD memenuhi syarat refund, refund diberikan sebagai saldo akun.
+Bayarkan hanya sebesar total yang tertera di aplikasi dan siapkan uang pas. Pembatalan pesanan COD sebelum paket dikirim tidak memerlukan pengembalian dana. Jika pesanan COD memenuhi syarat refund, refund diberikan sebagai saldo akun. Untuk pesanan makanan, bayar di tempat disebut Tunai: uang diserahkan kepada driver saat makanan tiba, dan refund untuk pesanan tersebut juga diberikan sebagai saldo akun.
 
 ## 6. Apa itu saldo akun?
 
-Saldo akun adalah saldo di dalam marketplace kami. Saldo akun terisi dari refund pesanan COD dan kompensasi dari tim customer service, dan dapat dipakai untuk memotong total pembayaran pesanan berikutnya.
+Saldo akun adalah saldo di dalam marketplace kami. Saldo akun terisi dari refund pesanan COD, termasuk pesanan makanan yang dibayar tunai, dan kompensasi dari tim customer service, dan dapat dipakai untuk memotong total pembayaran pesanan berikutnya.
 
 Saldo akun tidak dapat dicairkan menjadi uang tunai, tidak dapat ditarik ke rekening bank atau e-wallet, dan tidak dapat dipindahkan ke akun lain. Masa berlaku saldo akun bergantung pada asalnya:
 

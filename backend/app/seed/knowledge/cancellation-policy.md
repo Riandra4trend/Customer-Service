@@ -2,7 +2,7 @@
 
 Versi 2.0, berlaku sejak 1 Mei 2026.
 
-Kebijakan ini menjelaskan kapan pesanan dapat dibatalkan, cara membatalkannya, dan bagaimana dana pembatalan dikembalikan. Secara singkat, pesanan dapat dibatalkan tanpa biaya sebelum penjual mengemas pesanan atau dalam 60 menit sejak penjual mulai mengemas, sedangkan pesanan yang sudah dikirim tidak dapat dibatalkan. Masalah pada barang yang sudah diterima diatur dalam Kebijakan Pengembalian Barang dan Dana.
+Kebijakan ini menjelaskan kapan pesanan dapat dibatalkan, cara membatalkannya, dan bagaimana dana pembatalan dikembalikan. Secara singkat, pesanan dapat dibatalkan tanpa biaya sebelum penjual mengemas pesanan atau dalam 60 menit sejak penjual mulai mengemas, sedangkan pesanan yang sudah dikirim tidak dapat dibatalkan. Masalah pada barang yang sudah diterima diatur dalam Kebijakan Pengembalian Barang dan Dana. Pembatalan pesanan makanan dari restoran di layanan Makanan diatur terpisah dalam Kebijakan Pembatalan Pesanan Makanan.
 
 ## 1. Kapan pesanan bisa dibatalkan?
 
@@ -16,7 +16,7 @@ Pesanan dapat dibatalkan selama paket belum dikirim. Kesempatan membatalkan pesa
 
 ## 2. Bagaimana cara membatalkan pesanan yang sudah dibayar?
 
-Pesanan yang sudah dibayar dibatalkan melalui chat dengan asisten AI:
+Pesanan yang sudah dibayar dapat dibatalkan sebelum penjual mengemas pesanan atau dalam 60 menit sejak penjual mulai mengemas, melalui chat dengan asisten AI:
 
 1) Buka menu Pesanan, lalu pilih pesanan yang ingin dibatalkan.
 2) Tekan tombol Batalkan untuk membuka chat dengan asisten AI tentang pesanan tersebut.

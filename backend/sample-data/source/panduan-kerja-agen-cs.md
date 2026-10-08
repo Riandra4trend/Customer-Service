@@ -2,7 +2,7 @@
 
 Dokumen internal. Versi 1.0, berlaku sejak 1 September 2026. Tidak untuk dibagikan kepada pelanggan.
 
-Panduan ini menjelaskan wewenang, antrean, target waktu, dan cara menangani kasus yang diteruskan asisten AI kepada agen dan supervisor di panel CRM. Gunakan panduan ini bersama SOP Sengketa Pengiriman dan Pengembalian, Kebijakan Pengembalian Barang dan Dana, dan Syarat dan Ketentuan Voucher.
+Panduan ini menjelaskan wewenang, antrean, target waktu, dan cara menangani kasus layanan Belanja dan layanan Makanan yang diteruskan asisten AI kepada agen dan supervisor di panel CRM. Gunakan panduan ini bersama SOP Sengketa Pengiriman dan Pengembalian, Kebijakan Pengembalian Barang dan Dana, Kebijakan Refund Pesanan Makanan, Kebijakan Pengantaran Makanan, Kebijakan Pembatalan Pesanan Makanan, dan Syarat dan Ketentuan Voucher.
 
 ## 1. Peran dan wewenang
 
@@ -18,21 +18,23 @@ Aturan empat mata berlaku: staf yang mengunggah dokumen pengetahuan, membuat set
 
 ## 2. Batas wewenang refund dan kompensasi
 
-- Asisten AI menyetujui refund otomatis hanya hingga Rp150.000 per klaim, dan hanya jika klaim lolos mesin kebijakan dan penilaian risiko.
+Batas refund yang dapat diproses setiap peran, untuk layanan Belanja maupun Makanan:
+
+- Asisten AI menyetujui refund otomatis hanya jika klaim lolos mesin kebijakan dan penilaian risiko, dengan batas per klaim Rp150.000 untuk pesanan Belanja dan Rp75.000 untuk pesanan Makanan.
 - Agen memproses refund langsung hingga Rp500.000. Refund di atas nilai tersebut berstatus PENDING_APPROVAL dan menunggu persetujuan supervisor.
 - Supervisor dan admin dapat menyetujui refund hingga Rp10.000.000.
-- Pesanan dengan total Rp2.000.000 atau lebih selalu ditinjau manusia, berapa pun nilai klaimnya.
+- Pesanan Belanja dengan total Rp2.000.000 atau lebih dan pesanan Makanan dengan total Rp500.000 atau lebih, misalnya pesanan katering, selalu ditinjau manusia, berapa pun nilai klaimnya.
 - Asisten AI mengembalikan tagihan ganda terverifikasi hingga Rp2.000.000; di atas nilai tersebut kasus masuk antrean payment.
 
-Agen hanya dapat membuat refund untuk klaim yang layak menurut mesin kebijakan. Klaim yang ditolak kebijakan, misalnya di luar batas waktu 7 hari, hanya dapat diputuskan ulang oleh supervisor melalui override. Refund untuk kasus di antrean fraud_review hanya dibuat oleh supervisor. Kompensasi Rp1.000-Rp200.000 per kasus hanya dapat diberikan oleh supervisor dan admin.
+Agen hanya dapat membuat refund untuk klaim yang layak menurut mesin kebijakan. Klaim yang ditolak kebijakan, misalnya di luar batas waktu 7 hari untuk barang atau 12 dan 24 jam untuk makanan, hanya dapat diputuskan ulang oleh supervisor melalui override. Refund untuk kasus di antrean fraud_review hanya dibuat oleh supervisor. Kompensasi Rp1.000-Rp200.000 per kasus hanya dapat diberikan oleh supervisor dan admin.
 
 ## 3. Antrean kasus
 
 Setiap kasus yang diteruskan kepada tim customer service masuk ke salah satu antrean berikut:
 
 - general: pertanyaan umum dan permintaan agen tanpa topik khusus.
-- refund: komplain barang salah, kurang, rusak, atau tidak sesuai deskripsi.
-- delivery: paket tidak diterima, paket terlambat, dan paket hilang.
+- refund: komplain barang atau makanan yang salah, kurang, rusak, tumpah, atau tidak sesuai deskripsi.
+- delivery: paket tidak diterima, paket terlambat, paket hilang, serta pesanan makanan yang tidak diterima atau terlambat parah.
 - payment: tagihan ganda dan kendala pembayaran.
 - voucher: voucher yang tidak dapat dipakai.
 - fraud_review: klaim dengan penilaian risiko tinggi.
@@ -40,7 +42,7 @@ Setiap kasus yang diteruskan kepada tim customer service masuk ke salah satu ant
 - complaints: keluhan berulang yang belum terselesaikan.
 - legal_safety: keselamatan produk, insiden, dan masalah hukum.
 
-Kasus di antrean fraud_review, account_security, legal_safety, dan payment harus diselesaikan manusia dan tidak dapat dikembalikan ke asisten AI.
+Kasus di antrean fraud_review, account_security, legal_safety, dan payment harus diselesaikan manusia dan tidak dapat dikembalikan ke asisten AI. Setiap kasus menampilkan layanan pesanannya, Belanja atau Makanan; gunakan filter layanan di antrean CRM untuk memisahkan kasus makanan, yang perlu ditangani lebih cepat.
 
 ## 4. Prioritas dan target SLA
 
@@ -48,18 +50,19 @@ Kasus di antrean fraud_review, account_security, legal_safety, dan payment harus
 
 Target SLA dihitung sejak kasus dibuat: prioritas mendesak 15 menit, tinggi 60 menit, sedang 4 jam, dan rendah 24 jam. Kasus aktif yang melewati target SLA ditandai terlambat di panel CRM, sedangkan kasus yang mendekati batas ditandai segera jatuh tempo.
 
-Target SLA berjalan 24 jam sehari, sehingga kasus yang masuk pada malam hari dapat sudah terlambat saat shift pagi dimulai. Kasus mendesak ditangani 24 jam, sedangkan kasus lain ditangani pada jam operasional agen, yaitu pukul 06.00-24.00 WIB. Untuk prioritas yang sama, dahulukan pelanggan Platinum sesuai Program Loyalitas Member.
+Target SLA berjalan 24 jam sehari, sehingga kasus yang masuk pada malam hari dapat sudah terlambat saat shift pagi dimulai. Kasus mendesak ditangani 24 jam, sedangkan kasus lain ditangani pada jam operasional agen, yaitu pukul 06.00-24.00 WIB. Untuk prioritas yang sama, dahulukan kasus pesanan makanan yang masih berjalan, lalu pelanggan Platinum sesuai Program Loyalitas Member. Untuk pesanan makanan yang terlambat parah, kirim balasan pertama dalam 15 menit walaupun target SLA prioritas tinggi adalah 60 menit, karena makanan masih dalam perjalanan.
 
 ### 4.2 Penetapan antrean dan prioritas
 
 Asisten AI menetapkan antrean dan prioritas secara otomatis untuk alur berikut:
 
-- Keselamatan atau hukum masuk legal_safety dengan prioritas mendesak.
+- Keselamatan, keamanan pangan, atau hukum masuk legal_safety dengan prioritas mendesak.
 - Pengambilalihan akun masuk account_security dengan prioritas mendesak.
 - Keluhan berulang masuk complaints dengan prioritas tinggi.
-- Komplain yang perlu ditinjau masuk refund atau delivery, dengan prioritas tinggi untuk klaim di atas Rp50.000 atau pesanan bernilai tinggi.
+- Komplain yang perlu ditinjau masuk refund atau delivery, dengan prioritas tinggi jika nilai klaim melebihi batas persetujuan otomatis asisten AI, pesanannya bernilai tinggi, atau risikonya tinggi.
 - Klaim berisiko tinggi masuk fraud_review dengan prioritas tinggi.
 - Paket yang belum tiba lebih dari 48 jam setelah estimasi tiba masuk delivery dengan prioritas tinggi.
+- Pesanan makanan yang belum tiba 45 menit atau lebih setelah estimasi tiba masuk delivery dengan prioritas tinggi.
 - Tagihan ganda yang tidak dapat dikembalikan otomatis masuk payment dengan prioritas tinggi.
 - Permintaan berbicara dengan agen masuk antrean topik sebelumnya dengan prioritas sedang.
 - Tiket tindak lanjut berprioritas rendah.
@@ -122,11 +125,20 @@ Kasus keselamatan dan hukum, misalnya baterai menggembung, perangkat terbakar, r
 
 Untuk keluhan berulang, ringkasan AI mencantumkan kasus sebelumnya dan jumlah kasus yang belum selesai. Tinjau seluruh kasus terkait sebelum membalas, tangani sampai tuntas tanpa meminta pelanggan membuka percakapan baru, dan sampaikan perkembangan secara berkala.
 
+### 6.9 Pesanan makanan
+
+Komplain pesanan makanan mengikuti Kebijakan Refund Pesanan Makanan versi 2.0. Batas waktunya dihitung sejak status Pesanan tiba: 24 jam untuk makanan salah, kurang, tumpah, atau rusak, 12 jam untuk kualitas makanan seperti basi, dingin, atau kurang matang, dan 24 jam untuk laporan tidak diterima. Klaim makanan di atas Rp30.000 wajib disertai foto makanan, satu pesanan makanan dapat menerima hingga 2 klaim, dan makanan yang dikomplain tidak perlu dikembalikan kepada restoran.
+
+Untuk laporan makanan tidak diterima, periksa foto pengantaran dan nama penerima dengan aturan bukti yang sama seperti bagian 6.1, lalu konfirmasi kepada driver. Untuk pesanan makanan yang terlambat parah, hubungi driver dan restoran, kabari pelanggan secara berkala, dan buat refund penuh jika makanan tidak dapat diantar.
+
+Pembatalan setelah 5 menit sejak restoran menerima pesanan memerlukan persetujuan restoran, sehingga hubungi restoran sebelum membatalkan dan jangan menjanjikan pembatalan kepada pelanggan. Refund pesanan makanan yang dibayar tunai diberikan sebagai saldo akun. Catat nama restoran dan nama driver di catatan kasus agar keluhan berulang dapat ditindaklanjuti.
+
 ## 7. Pedoman kompensasi
 
 Kompensasi adalah itikad baik atas pertimbangan tim customer service, bukan hak pelanggan. Kompensasi diberikan supervisor sebagai saldo akun yang berlaku 90 hari.
 
 - Paket tiba lebih dari 2 hari setelah estimasi tiba: saldo akun senilai ongkos kirim, maksimal Rp20.000.
+- Pesanan makanan tiba 45 menit atau lebih setelah estimasi tiba: saldo akun senilai ongkos kirim, maksimal Rp15.000.
 - Masalah layanan ketiga dalam 30 hari: hingga Rp50.000.
 - Kompensasi di atas Rp100.000 wajib disertai catatan kasus berisi alasannya.
 - Kompensasi tidak pernah melebihi Rp200.000.
@@ -161,3 +173,5 @@ Gunakan bahasa Indonesia yang sopan, sapa pelanggan dengan "Anda", dan bedakan k
 "Refund sebesar Rp[nominal] untuk pesanan [nomor pesanan] telah berhasil diproses ke [metode pembayaran asal, atau saldo akun untuk pesanan COD]."
 
 "Mohon maaf, komplain untuk pesanan [nomor pesanan] belum dapat kami setujui karena melewati batas waktu 7 hari sejak paket tiba. Silakan balas pesan ini jika ada informasi tambahan."
+
+"Mohon maaf atas keterlambatan pesanan makanan [nomor pesanan]. Kami sedang menghubungi driver dan restoran, dan akan mengabari perkembangannya melalui percakapan ini dalam 15 menit."

@@ -2,7 +2,7 @@
 
 Versi 1.0, berlaku sejak 1 Agustus 2026.
 
-Panduan ini menjelaskan langkah praktis mengajukan komplain dari halaman pesanan, cara menyiapkan bukti foto atau video unboxing, perbedaan garansi resmi dan garansi toko, serta kapan sebaiknya menghubungi agen customer service. Ketentuan batas waktu dan nilai refund mengikuti Kebijakan Pengembalian Barang dan Dana.
+Panduan ini menjelaskan langkah praktis mengajukan komplain dari halaman pesanan, cara menyiapkan bukti foto atau video unboxing, perbedaan garansi resmi dan garansi toko, serta kapan sebaiknya menghubungi agen customer service. Ketentuan batas waktu dan nilai refund mengikuti Kebijakan Pengembalian Barang dan Dana. Komplain pesanan makanan dari restoran di layanan Makanan mengikuti Kebijakan Refund Pesanan Makanan.
 
 ## 1. Bagaimana cara komplain barang rusak, salah, atau tidak sesuai?
 
