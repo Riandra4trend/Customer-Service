@@ -316,8 +316,10 @@ class TurnRunner:
                 (atype in ("confirm", "decline") and action.get("action_id") == pending.get("id"))
                 or (atype == "select_items" and not action.get("intent"))):
             und.intent = Intent(pending["intent"])
-        elif pending and not action:
+        elif pending and (not action or (atype == "reply" and not action.get("intent"))):
+            # A plain reply chip (e.g. our own "Saya tidak punya foto") answers the open question like typed text.
             ptype, pintent = pending.get("type"), Intent(pending["intent"])
+            text = (action.get("text") if action else None) or text
             if ptype == "cancel_order" and (und.confirmation or und.intent == Intent.CANCEL_ORDER):
                 und.intent = Intent.CANCEL_ORDER
             elif (ptype == "confirm_refund" and und.confirmation in ("yes", "no")) or (

@@ -347,16 +347,18 @@ async def _get_refund_status(ctx: ToolContext, args: dict[str, Any]) -> dict[str
     if args.get("order_id"):
         order = await load_order(ctx, args["order_id"])
         refunds = await commerce.get_refunds_for_order(ctx.db, order.id)
-        methods = {order.id: order.payment_method}
+        orders = {order.id: order}
     else:
         refunds = await commerce.get_refunds_for_customer(ctx.db, _customer_id(ctx, args), limit=5)
-        methods = {}
+        orders = {}
         for r in refunds:
-            if r.order_id not in methods:
-                o = await commerce.get_order(ctx.db, r.order_id)
-                methods[r.order_id] = o.payment_method if o else None
-    # payment_method = how the order was paid (EWALLET/CARD/BANK_TRANSFER/COD): decides how long the money takes
-    return {"refunds": [refund_view(r) | {"payment_method": methods.get(r.order_id)} for r in refunds]}
+            if r.order_id not in orders:
+                orders[r.order_id] = await commerce.get_order(ctx.db, r.order_id)
+    # payment_method = how the order was paid (EWALLET/CARD/BANK_TRANSFER/COD): decides how long the money takes;
+    # vertical picks the wording of the reason (food vs marketplace)
+    return {"refunds": [refund_view(r) | {
+        "payment_method": o.payment_method if (o := orders.get(r.order_id)) else None,
+        "vertical": getattr(o, "vertical", None) or "MARKET"} for r in refunds]}
 
 
 register(Tool(

@@ -859,7 +859,7 @@ async def refund_status(turn: TurnContext) -> Outcome:
     for r in refunds[:5]:
         pm = r.get("payment_method")
         dest = refund_destination(r.get("method"), pm, lang)
-        what = reason_label(r.get("reason_code"), lang)
+        what = reason_label(r.get("reason_code"), lang, r.get("vertical") or "MARKET")
         line = (f"- **{r['order_id']}** · {rupiah(r['amount'])} ({what}) · {refund_status_label(r['status'], lang)} · "
                 + (f"ke {dest}" if lang == "id" else f"to {dest}"))
         if r["status"] in ("APPROVED", "COMPLETED"):
