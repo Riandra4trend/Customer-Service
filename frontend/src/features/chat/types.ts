@@ -6,7 +6,8 @@ import type {
   AttachmentRef,
   ChatActionInput,
   ChatMessage,
-  Conversation,
+  ConversationCsat,
+  ConversationListItem,
   ConversationSnapshot,
   FeedbackRating,
   OrderSummary,
@@ -48,9 +49,15 @@ export interface HistoryResponse {
   last_seq: number;
 }
 
-/** GET /api/chat/conversations (max 20, newest activity first, every status). */
+/** GET /api/chat/conversations (max 20, newest activity first; only conversations with a customer message). */
 export interface ConversationsResponse {
-  conversations: Conversation[];
+  conversations: ConversationListItem[];
+}
+
+/** POST /api/chat/return-to-ai and POST /api/chat/csat. */
+export interface ConversationActionResponse {
+  conversation: ConversationSnapshot;
+  csat?: ConversationCsat;
 }
 
 /** GET /api/chat/orders (8 most recent). */

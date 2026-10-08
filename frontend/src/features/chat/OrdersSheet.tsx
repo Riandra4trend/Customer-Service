@@ -120,7 +120,7 @@ function OrderItem({
       >
         <span className={styles.orderTop}>
           <span className={styles.merchant}>{order.merchant || order.order_id}</span>
-          <Badge tone={orderStatusTone(order.status)}>{labels.orderStatus(order.status)}</Badge>
+          <Badge tone={orderStatusTone(order.status)}>{labels.orderStatus(order.status, order.vertical)}</Badge>
         </span>
         <span className={styles.orderMeta}>
           <span className="mono">{order.order_id}</span>

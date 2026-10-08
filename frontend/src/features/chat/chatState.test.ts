@@ -32,7 +32,13 @@ function conv(patch: Partial<ConversationSnapshot> = {}): ConversationSnapshot {
     created_at: '2026-09-27T09:00:00+00:00',
     last_activity_at: '2026-09-27T09:00:00+00:00',
     pending_action: null,
+    csat: null,
     case_reference: null,
+    queue_position: null,
+    eta_minutes: null,
+    cs_hours_open: null,
+    cs_opens_at: null,
+    cs_hours: '06.00-24.00 WIB',
     ...patch,
   };
 }
@@ -409,5 +415,24 @@ describe('selectors', () => {
       ['q', 'COMPLETED', 'text q'],
       ['ai', 'COMPLETED', 'Halo'],
     ]);
+  });
+});
+
+describe('chatReducer: queue info and CSAT (api-core handoff)', () => {
+  it('keeps queue position, wait and hours from handoff and queue.updated, and clears them on return to the AI', () => {
+    let s = apply(
+      loaded([msg('m1', 1)]),
+      ev('handoff', { seq: 2, status: 'waiting_for_agent', case_reference: 'CS-ABC123', queue_position: 3, eta_minutes: 12, cs_hours_open: true, cs_opens_at: null, cs_hours: '06.00-24.00 WIB' }),
+    );
+    expect(s.conversation).toMatchObject({ case_reference: 'CS-ABC123', queue_position: 3, eta_minutes: 12, cs_hours_open: true });
+    s = apply(s, ev('queue.updated', { seq: 3, queue_position: 1, eta_minutes: 4, cs_hours_open: true, cs_opens_at: null, cs_hours: '06.00-24.00 WIB', case_reference: 'CS-ABC123' }));
+    expect(s.conversation).toMatchObject({ queue_position: 1, eta_minutes: 4 });
+    s = apply(s, ev('handoff', { seq: 4, status: 'returned_to_ai', by: 'customer', case_reference: 'CS-ABC123' }));
+    expect(s.conversation).toMatchObject({ case_reference: null, queue_position: null, eta_minutes: null });
+  });
+
+  it('stores the rating from conversation.csat', () => {
+    const s = apply(loaded([msg('m1', 1)], { status: 'RESOLVED' }), ev('conversation.csat', { seq: 2, csat: { score: 4, comment: 'Cepat', at: '2026-09-27T10:05:00+00:00' } }));
+    expect(s.conversation?.csat).toEqual({ score: 4, comment: 'Cepat', at: '2026-09-27T10:05:00+00:00' });
   });
 });

@@ -8,6 +8,7 @@ import type {
   ChatActionInput,
   ChatMessage,
   ConversationEvent,
+  ConversationQueueInfo,
   ConversationSnapshot,
   FeedbackRating,
   MessageState,
@@ -230,6 +231,17 @@ function applyMessageState(state: ChatState, messageId: string, next: MessageSta
   return { ...state, messages: changed ? messages : state.messages, streaming, progress };
 }
 
+/** Queue position / wait / CS hours carried by `handoff` (waiting) and `queue.updated`; missing fields keep their value. */
+function queueFields(event: Partial<ConversationQueueInfo>, conversation: ConversationSnapshot): ConversationQueueInfo {
+  return {
+    queue_position: event.queue_position !== undefined ? event.queue_position : conversation.queue_position,
+    eta_minutes: event.eta_minutes !== undefined ? event.eta_minutes : conversation.eta_minutes,
+    cs_hours_open: event.cs_hours_open !== undefined ? event.cs_hours_open : conversation.cs_hours_open,
+    cs_opens_at: event.cs_opens_at !== undefined ? event.cs_opens_at : conversation.cs_opens_at,
+    cs_hours: event.cs_hours ?? conversation.cs_hours,
+  };
+}
+
 function applyEvent(state: ChatState, event: ConversationEvent, now: number): ChatState {
   const conversation = state.conversation;
   if (!conversation || event.conversation_id !== conversation.id) return state;
@@ -280,14 +292,41 @@ function applyEvent(state: ChatState, event: ConversationEvent, now: number): Ch
     }
     case 'handoff': {
       if (event.status === 'returned_to_ai') {
-        return { ...s, conversation: { ...conversation, case_reference: null }, agentName: null, agentTyping: null };
+        return {
+          ...s,
+          conversation: { ...conversation, case_reference: null, queue_position: null, eta_minutes: null, cs_hours_open: null, cs_opens_at: null },
+          agentName: null,
+          agentTyping: null,
+        };
+      }
+      if (event.status === 'waiting_for_agent') {
+        return {
+          ...s,
+          conversation: {
+            ...conversation,
+            ...queueFields(event, conversation),
+            case_reference: event.case_reference || conversation.case_reference,
+          },
+        };
       }
       return {
         ...s,
-        conversation: { ...conversation, case_reference: event.case_reference || conversation.case_reference },
-        agentName: event.status === 'agent_joined' ? event.agent_name : s.agentName,
+        conversation: {
+          ...conversation,
+          case_reference: event.case_reference || conversation.case_reference,
+          queue_position: null,
+          eta_minutes: null,
+        },
+        agentName: event.agent_name,
       };
     }
+    case 'queue.updated':
+      return {
+        ...s,
+        conversation: { ...conversation, ...queueFields(event, conversation), case_reference: event.case_reference ?? conversation.case_reference },
+      };
+    case 'conversation.csat':
+      return { ...s, conversation: { ...conversation, csat: event.csat } };
     case 'agent.typing':
       return { ...s, agentTyping: { name: event.agent_name, until: now + 4500 } };
     default:

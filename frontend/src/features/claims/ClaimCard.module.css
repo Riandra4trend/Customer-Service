@@ -1,0 +1,204 @@
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+}
+
+.compact {
+  padding: var(--space-3);
+  background: var(--color-surface);
+}
+
+.head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.headText {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.title {
+  font-size: var(--text-md);
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+}
+
+.muted {
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+}
+
+/* ---------------- Stepper ---------------- */
+.steps {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  text-align: center;
+}
+
+.step + .step::before {
+  content: '';
+  position: absolute;
+  top: 9px;
+  right: calc(50% + 12px);
+  left: calc(-50% + 12px);
+  height: 2px;
+  border-radius: 1px;
+  background: var(--color-border);
+}
+
+.stepDone + .step::before {
+  background: var(--color-brand);
+}
+
+.dot {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--color-border-strong);
+  border-radius: 50%;
+  background: var(--color-surface-raised);
+  color: var(--color-on-brand);
+}
+
+.stepDone .dot {
+  border-color: var(--color-brand);
+  background: var(--color-brand);
+}
+
+.stepCurrent .dot {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px var(--color-accent-subtle);
+}
+
+.stepCurrent .dot::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-accent);
+}
+
+.stepRejected .dot {
+  border-color: var(--color-danger);
+  background: var(--color-danger);
+  color: var(--color-on-danger);
+}
+
+.stepLabel {
+  color: var(--color-ink-muted);
+  font-size: 11px;
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-tight);
+}
+
+.stepDone .stepLabel,
+.stepCurrent .stepLabel {
+  color: var(--color-ink);
+}
+
+.stepRejected .stepLabel {
+  color: var(--status-danger-text);
+  font-weight: var(--weight-semibold);
+}
+
+/* ---------------- Items + facts ---------------- */
+.items {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-sunken);
+  list-style: none;
+  font-size: var(--text-sm);
+}
+
+.items li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
+}
+
+.itemName {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.itemAmount {
+  font-size: var(--text-sm);
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.facts dt {
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+}
+
+.facts dd {
+  margin: 0;
+}
+
+.amount {
+  font-weight: var(--weight-semibold);
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.links {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+@media (pointer: coarse) {
+  .links a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--tap-target);
+  }
+}

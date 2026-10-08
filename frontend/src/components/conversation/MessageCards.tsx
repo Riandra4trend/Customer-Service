@@ -1,6 +1,13 @@
-import type { Card, OrderCard as OrderCardData, RefundCard as RefundCardData, VoucherCard as VoucherCardData } from '../../lib/api/types';
+import { Fragment } from 'react';
+import {
+  IN_PROGRESS_ORDER_STATUSES,
+  type Card,
+  type OrderCard as OrderCardData,
+  type RefundCard as RefundCardData,
+  type VoucherCard as VoucherCardData,
+} from '../../lib/api/types';
 import { formatDateTime, formatTime, formatDate } from '../../lib/format';
-import { useLabels, useLang, useT } from '../../lib/i18n';
+import { isFoodVertical, useLabels, useLang, useT } from '../../lib/i18n';
 import { orderStatusTone, refundStatusTone } from '../../lib/status';
 import { Badge, Icon, Id, Money, type IconName } from '../../ui';
 import styles from './Conversation.module.css';
@@ -33,28 +40,71 @@ function CardShell({ icon, title, sub, status, children, label }: {
   );
 }
 
+/** Amounts may be missing on cards persisted before a field existed. */
+function isAmount(value: number | null | undefined): value is number {
+  return typeof value === 'number' && !Number.isNaN(value);
+}
+
 export function OrderCard({ card }: { card: OrderCardData }) {
   const t = useT(conversationMessages);
   const labels = useLabels();
   const { lang } = useLang();
+  const food = isFoodVertical(card.vertical);
+  const inProgress = IN_PROGRESS_ORDER_STATUSES.includes(card.status);
+  const feeRows: { key: string; label: string; amount: number }[] = [];
+  if (isAmount(card.subtotal)) feeRows.push({ key: 'subtotal', label: t('order.subtotal'), amount: card.subtotal });
+  if (isAmount(card.delivery_fee)) {
+    feeRows.push({ key: 'delivery', label: t(food ? 'order.deliveryFeeFood' : 'order.deliveryFee'), amount: card.delivery_fee });
+  }
+  if (isAmount(card.shipping_discount) && card.shipping_discount > 0) {
+    feeRows.push({ key: 'shippingDiscount', label: t('order.shippingDiscount'), amount: -card.shipping_discount });
+  }
+  if (isAmount(card.service_fee) && card.service_fee > 0) {
+    feeRows.push({ key: 'service', label: t('order.serviceFee'), amount: card.service_fee });
+  }
+  if (isAmount(card.discount) && card.discount > 0) {
+    feeRows.push({ key: 'discount', label: t('order.discount'), amount: -card.discount });
+  }
+  const eta = card.eta_at
+    ? food
+      ? isAmount(card.eta_minutes)
+        ? t('order.etaMinutes', { time: formatTime(card.eta_at, lang, { withZone: true }), minutes: card.eta_minutes })
+        : formatTime(card.eta_at, lang, { withZone: true })
+      : formatDate(card.eta_at, lang)
+    : null;
   return (
     <CardShell
       icon="bag"
       label={`${t('order.label')} ${card.order_id}`}
-      title={card.merchant || t('order.label')}
-      sub={<Id value={card.order_id} />}
+      title={
+        <>
+          {card.merchant || t('order.label')}
+          {card.merchant_badge ? (
+            <>
+              {' '}
+              <Badge tone="brand">{labels.merchantBadge(card.merchant_badge)}</Badge>
+            </>
+          ) : null}
+        </>
+      }
+      sub={
+        <>
+          {labels.vertical(food ? 'FOOD' : 'MARKET')} · <Id value={card.order_id} />
+        </>
+      }
       status={
-        <Badge tone={orderStatusTone(card.status)} icon={card.status === 'DELIVERING' ? 'truck' : undefined}>
-          {labels.orderStatus(card.status)}
+        <Badge tone={orderStatusTone(card.status)} icon={card.status === 'SHIPPED' ? 'truck' : undefined}>
+          {labels.orderStatus(card.status, card.vertical)}
         </Badge>
       }
     >
       {card.items.length > 0 ? (
         <ul className={styles.items} aria-label={t('order.items')}>
           {card.items.map((item, i) => (
-            <li key={`${item.name}-${i}`} className={styles.item}>
+            <li key={`${item.item_id ?? item.name}-${i}`} className={styles.item}>
               <span className={styles.itemName}>
                 {item.name}
+                {item.variant ? <span className={styles.itemQty}>{item.variant}</span> : null}
                 <span className={styles.itemQty}>
                   {item.quantity} x <Money amount={item.price} />
                 </span>
@@ -63,6 +113,18 @@ export function OrderCard({ card }: { card: OrderCardData }) {
             </li>
           ))}
         </ul>
+      ) : null}
+      {feeRows.length > 0 ? (
+        <dl className={styles.dl}>
+          {feeRows.map((row) => (
+            <Fragment key={row.key}>
+              <dt>{row.label}</dt>
+              <dd>
+                <Money amount={row.amount} />
+              </dd>
+            </Fragment>
+          ))}
+        </dl>
       ) : null}
       {card.total !== null ? (
         <div className={styles.total}>
@@ -76,16 +138,32 @@ export function OrderCard({ card }: { card: OrderCardData }) {
             <dt>{t('order.deliveredAt')}</dt>
             <dd>{formatDateTime(card.delivered_at, lang)}</dd>
           </>
-        ) : card.eta_at && card.status !== 'CANCELLED' ? (
+        ) : eta && inProgress ? (
           <>
             <dt>{t('order.eta')}</dt>
-            <dd>{formatDateTime(card.eta_at, lang)}</dd>
+            <dd>{eta}</dd>
           </>
         ) : null}
         {card.courier ? (
           <>
             <dt>{t('order.courier')}</dt>
-            <dd>{t('order.courierValue', { name: card.courier.name, vehicle: card.courier.vehicle })}</dd>
+            <dd>
+              {card.courier.service ? t('order.courierValue', { name: card.courier.name, service: card.courier.service }) : card.courier.name}
+            </dd>
+            {card.courier.tracking_number ? (
+              <>
+                <dt>{t('order.tracking')}</dt>
+                <dd>
+                  <Id value={card.courier.tracking_number} />
+                </dd>
+              </>
+            ) : null}
+          </>
+        ) : null}
+        {card.driver ? (
+          <>
+            <dt>{t('order.driver')}</dt>
+            <dd>{[card.driver.name, card.driver.vehicle, card.driver.plate].filter(Boolean).join(', ')}</dd>
           </>
         ) : null}
       </dl>
@@ -104,7 +182,7 @@ export function OrderCard({ card }: { card: OrderCardData }) {
                   {ev.at ? `${formatDate(ev.at, lang)} ${formatTime(ev.at, lang)}` : '-'}
                 </span>
                 <span>
-                  <strong>{labels.orderStatus(ev.event)}</strong>
+                  <strong>{labels.orderEvent(ev.event)}</strong>
                   {ev.description ? <span className={styles.itemQty}>{ev.description}</span> : null}
                 </span>
               </li>
@@ -126,6 +204,19 @@ export function RefundCard({ card }: { card: RefundCardData }) {
       title={t('refund.label')}
       status={card.status ? <Badge tone={refundStatusTone(card.status)}>{labels.refundStatus(card.status)}</Badge> : null}
     >
+      {card.items?.length ? (
+        <ul className={styles.items} aria-label={t('refund.items')}>
+          {card.items.map((item, i) => (
+            <li key={`${item.name}-${i}`} className={styles.item}>
+              <span className={styles.itemName}>
+                {item.name}
+                {item.quantity ? <span className={styles.itemQty}>{t('refund.quantity', { count: item.quantity })}</span> : null}
+              </span>
+              {isAmount(item.amount) ? <Money amount={item.amount} /> : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
       <dl className={styles.dl}>
         {card.amount !== null ? (
           <>
@@ -139,6 +230,12 @@ export function RefundCard({ card }: { card: RefundCardData }) {
           <>
             <dt>{t('refund.method')}</dt>
             <dd>{labels.refundMethod(card.method)}</dd>
+          </>
+        ) : null}
+        {card.reason_code ? (
+          <>
+            <dt>{t('refund.reason')}</dt>
+            <dd>{labels.refundReason(card.reason_code)}</dd>
           </>
         ) : null}
         {card.order_id ? (
@@ -209,7 +306,10 @@ export function VoucherCard({ card }: { card: VoucherCardData }) {
   );
 }
 
-/** Renders every card kind in the contract (order, refund, voucher); unknown kinds are skipped safely. */
+/**
+ * Renders the order, refund and voucher cards. `queue` cards (waiting acknowledgement) and unknown kinds are skipped:
+ * the system message text already says the same.
+ */
 export function MessageCards({ cards }: { cards: readonly Card[] }) {
   const known = cards.filter((c): c is Card => !!c && typeof c === 'object' && ['order', 'refund', 'voucher'].includes((c as { kind?: string }).kind ?? ''));
   if (known.length === 0) return null;

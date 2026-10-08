@@ -11,7 +11,7 @@ import type {
 } from '../../lib/api/types';
 import { useAuth } from '../../lib/auth';
 import { useFollowConversation, type CustomerServerFrame } from '../../lib/ws';
-import { chatKeys, fetchHistory, fetchSnapshot, openSession, postFeedback, postMessage } from './api';
+import { chatKeys, fetchHistory, fetchSnapshot, openSession, postCsat, postFeedback, postMessage, returnToAi } from './api';
 import { chatReducer, foldHistoryMessages, initialChatState, type ChatAction, type ChatState, type OutboxEntry, type OutboxError } from './chatState';
 import { newClientMessageId } from './ids';
 import { readStoredConversation, writeStoredConversation } from './storage';
@@ -19,6 +19,8 @@ import type { SessionResponse } from './types';
 
 /** Open-or-create target of the session query. */
 const CURRENT = 'current';
+/** Prefix of a "start a fresh conversation" target (unique per entry, so a cached session is never reused). */
+const FRESH = 'new:';
 /** No `message.ack` within this time: resend over REST (same client_message_id, 4.2). */
 const ACK_TIMEOUT_MS = 10_000;
 /** History polling while the socket is down (REST fallback, 4.7 step 7). */
@@ -65,20 +67,25 @@ function isConversationEvent(frame: CustomerServerFrame): frame is ConversationE
   return 'conversation_id' in frame && typeof frame.conversation_id === 'string';
 }
 
-const REFETCH_EVENTS = new Set(['message.completed', 'conversation.status', 'handoff']);
+const REFETCH_EVENTS = new Set(['message.completed', 'conversation.status', 'handoff', 'conversation.csat']);
+
+/** Where the chat starts: the stored / latest conversation (default), a given one, or a fresh one. */
+export type ChatStart = { kind: 'resume' } | { kind: 'conversation'; id: string } | { kind: 'fresh'; key: string };
 
 /**
  * The live customer conversation: bootstraps it (stored id, else open-or-create), follows it over the customer
  * socket (join + resume + replay), keeps the outbox (optimistic bubbles, acks, REST resend, retry), falls back to
  * REST + `/history` polling while the socket is down, and refetches the snapshot for un-evented fields.
  */
-export function useChatConversation() {
+export function useChatConversation(start: ChatStart = { kind: 'resume' }) {
   const { user } = useAuth();
   const customerId = user?.customer_id ?? user?.id ?? 'anon';
   const queryClient = useQueryClient();
   const [store] = useState(createChatStore);
   const state = useSyncExternalStore(store.subscribe, store.getState, store.getState);
-  const [target, setTarget] = useState<string>(() => readStoredConversation(customerId) ?? CURRENT);
+  const [target, setTarget] = useState<string>(() =>
+    start.kind === 'conversation' ? start.id : start.kind === 'fresh' ? `${FRESH}${start.key}` : (readStoredConversation(customerId) ?? CURRENT),
+  );
   const [restInFlight, setRestInFlight] = useState(0);
   const [rateLimitedUntil, setRateLimitedUntil] = useState<number | null>(null);
   const [switching, setSwitching] = useState(false);
@@ -87,6 +94,7 @@ export function useChatConversation() {
     queryKey: chatKeys.session(target),
     queryFn: async ({ signal }): Promise<SessionResponse> => {
       if (target === CURRENT) return openSession({ signal });
+      if (target.startsWith(FRESH)) return openSession({ fresh: true, signal });
       try {
         return await fetchSnapshot(target, signal);
       } catch (error) {
@@ -347,9 +355,11 @@ export function useChatConversation() {
           }
           default:
             if (isConversationEvent(frame)) applyEvent(frame);
+            // api-commerce: the customer's order moved (simulator, demo, payment): refresh the shop views.
+            else if ((frame as { type?: string }).type === 'order.updated') void queryClient.invalidateQueries({ queryKey: ['shop'] });
         }
       }),
-    [subscribe, store, clearTimer, failWith, sendViaRest, applyEvent],
+    [subscribe, store, clearTimer, failWith, sendViaRest, applyEvent, queryClient],
   );
 
   // The socket dropped: forget "joined" (the next auth.ok re-joins with last_seq).
@@ -492,6 +502,27 @@ export function useChatConversation() {
     void session.refetch();
   }, [session]);
 
+  /** Customer cancels the pending handoff (WAITING_FOR_AGENT): back to the AI. Throws the ApiError on 409. */
+  const backToAi = useCallback(async () => {
+    const id = store.getState().conversation?.id;
+    if (!id) return;
+    const res = await returnToAi(id);
+    store.dispatch({ type: 'snapshot', conversation: res.conversation, messages: [], advanceSeq: false });
+    scheduleRefetch();
+  }, [store, scheduleRefetch]);
+
+  /** CSAT of a resolved conversation (1..5, optional comment); rating again overwrites. */
+  const rate = useCallback(
+    async (score: number, comment?: string) => {
+      const id = store.getState().conversation?.id;
+      if (!id) return;
+      const res = await postCsat(id, score, comment);
+      store.dispatch({ type: 'snapshot', conversation: res.conversation, messages: [] });
+      void queryClient.invalidateQueries({ queryKey: chatKeys.conversations() });
+    },
+    [store, queryClient],
+  );
+
   return useMemo(
     () => ({
       /** 'loading' until the first conversation is in, 'error' when that failed. */
@@ -515,8 +546,12 @@ export function useChatConversation() {
       startNew,
       loadEarlier,
       loadingEarlier,
+      backToAi,
+      rate,
     }),
     [
+      backToAi,
+      rate,
       loadEarlier,
       loadingEarlier,
       state,

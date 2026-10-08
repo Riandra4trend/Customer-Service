@@ -11,11 +11,12 @@ async function waitForStaffPage(page: Page) {
 }
 
 test.describe('sign-in and landing pages', () => {
-  test('a customer signs in through the form and lands on the chat at /', async ({ page }) => {
+  test('a customer signs in through the form and lands on Beranda at /', async ({ page }) => {
     await loginViaUi(page, 'budi@example.com');
     await expect(page).toHaveURL(/\/$/);
-    await expect(page.getByRole('banner')).toContainText('Budi');
-    await expect(page).toHaveTitle('Obrolan bantuan - Customer Service Platform');
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Budi');
+    await expect(page).toHaveTitle(/^(Beranda|Home) - Customer Service Platform$/);
+    await expect(page.getByRole('navigation', { name: /^(Navigasi utama|Main navigation)$/ }).first().getByRole('link', { name: /^(Bantuan|Help)\b/ })).toBeVisible();
     await expectNoHorizontalOverflow(page);
   });
 
@@ -100,8 +101,9 @@ test.describe('role-based navigation', () => {
 test.describe('session', () => {
   test('sign-out clears the session and protects pages again', async ({ page }) => {
     await loginViaApi(page, 'andi@example.com');
-    await page.goto('/');
-    await page.getByRole('button', { name: /^(Keluar|Sign out)$/ }).click();
+    // Akun has a sign-out button on every screen size (desktop also has one in the sidebar).
+    await page.goto('/account');
+    await page.getByRole('button', { name: /^(Keluar|Sign out)$/ }).last().click();
     await expect(page).toHaveURL(/\/login$/);
     await expect(page.getByRole('status').filter({ hasText: /Anda sudah keluar|You have signed out/ })).toBeVisible();
     expect(await page.evaluate(() => window.sessionStorage.getItem('cs.session'))).toBeNull();
@@ -315,6 +317,8 @@ test.describe('staff shell layout', () => {
     await page.goto('/');
     await expect(page.getByRole('banner')).toContainText('Dewi');
     await expectTapTargets(page, 'header a[href], header button');
+    // The bottom navigation too.
+    await expectTapTargets(page, 'nav a[href]');
   });
 });
 
@@ -340,8 +344,11 @@ test.describe('accessibility', () => {
     const customer = await newProjectPage(browser, info);
     await loginViaApi(customer, 'maya@example.com');
     await customer.goto('/');
-    await expect(customer.getByRole('banner')).toContainText('Maya');
+    await expect(customer.getByRole('heading', { level: 1 })).toContainText('Maya');
     await expect(customer.getByRole('heading', { level: 1 })).toHaveCount(1);
+    await expectNoSeriousA11yViolations(customer);
+    await customer.goto('/orders');
+    await expect(customer.getByRole('heading', { level: 1 })).toHaveText(/Pesanan Saya|My Orders/);
     await expectNoSeriousA11yViolations(customer);
     await customer.context().close();
   });
@@ -394,7 +401,9 @@ test.describe('screenshots', () => {
       const customer = await newProjectPage(browser, info, scheme);
       await loginViaApi(customer, 'budi@example.com');
       await customer.goto('/');
-      await expect(customer.getByRole('banner')).toContainText('Budi');
+      await expect(customer.getByRole('heading', { level: 1 })).toContainText('Budi');
+      await shoot(customer, info, AREA, 'customer-home');
+      await customer.goto('/help');
       await expect(customer.getByRole('region', { name: /^(Percakapan dengan|Conversation with)/ })).toBeVisible();
       await shoot(customer, info, AREA, 'customer-shell');
       if (viewerPath) {

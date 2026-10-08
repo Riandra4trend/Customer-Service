@@ -1,0 +1,52 @@
+.tile {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  line-height: 1;
+}
+
+.emoji {
+  /* Emoji are colour glyphs: keep them crisp and centred, never inherit a text colour. */
+  font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', var(--font-sans);
+}
+
+.sm {
+  width: 40px;
+  height: 40px;
+  font-size: 20px;
+  border-radius: var(--radius-sm);
+}
+
+.md {
+  width: 56px;
+  height: 56px;
+  font-size: 28px;
+}
+
+.lg {
+  width: 72px;
+  height: 72px;
+  font-size: 36px;
+}
+
+.tone1 {
+  background: var(--avatar-tone-1);
+}
+
+.tone2 {
+  background: var(--avatar-tone-2);
+}
+
+.tone3 {
+  background: var(--avatar-tone-3);
+}
+
+.tone4 {
+  background: var(--avatar-tone-4);
+}
+
+.tone5 {
+  background: var(--avatar-tone-5);
+}

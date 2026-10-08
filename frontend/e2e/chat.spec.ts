@@ -56,7 +56,8 @@ async function waitForLive(page: Page) {
 test.describe('customer chat', () => {
   test('order status: the AI asks which order, the pick-order button answers it', async ({ page }, info) => {
     await freshConversation(page, 'budi@example.com');
-    await page.goto('/');
+    // The help chat lives at /help (Beranda is "/").
+    await page.goto('/help');
     await expect(page.getByRole('heading', { level: 2, name: /Halo Budi|Hi Budi/ })).toBeVisible();
     await waitForLive(page);
     await shoot(page, info, AREA, 'welcome-id');

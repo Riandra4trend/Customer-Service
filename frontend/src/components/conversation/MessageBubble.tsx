@@ -1,10 +1,11 @@
 import { memo, type ReactNode } from 'react';
-import type { ChatMessage, Citation } from '../../lib/api/types';
+import type { ChatMessage, Citation, QueueCard } from '../../lib/api/types';
 import { formatDateTime } from '../../lib/format';
 import { useLang, useT, type Lang } from '../../lib/i18n';
 import { Avatar, Badge, Icon, Timestamp } from '../../ui';
 import { SafeMarkdown } from '../markdown/SafeMarkdown';
 import { MessageAttachments } from './Attachments';
+import { parseClaimSummary, type ClaimSummary } from './claimSummary';
 import { Citations } from './Citations';
 import styles from './Conversation.module.css';
 import { conversationMessages } from './i18n';
@@ -114,11 +115,16 @@ export const MessageBubble = memo(function MessageBubble({
   const langAttr = contentLang && contentLang !== lang ? contentLang : undefined;
 
   if (message.role === 'system') {
+    const queue = message.cards.find((c): c is QueueCard => c.kind === 'queue');
     return (
       <div className={[styles.row, styles.rowSystem].join(' ')}>
-        <p className={styles.system} title={formatDateTime(message.created_at, lang)} lang={langAttr}>
-          {message.content}
-        </p>
+        {queue ? (
+          <QueueNote card={queue} text={message.content} langAttr={langAttr} />
+        ) : (
+          <p className={styles.system} title={formatDateTime(message.created_at, lang)} lang={langAttr}>
+            {message.content}
+          </p>
+        )}
       </div>
     );
   }
@@ -127,6 +133,8 @@ export const MessageBubble = memo(function MessageBubble({
   const isAi = message.role === 'ai';
   const generating = isAi && message.state === 'GENERATING';
   const photoOnly = isCustomer && message.attachments.length > 0 && message.content.trim() === '[photo]';
+  // A complaint sent from the order page (structured `claim` action): a compact card instead of the text.
+  const claim = isCustomer ? parseClaimSummary(message.content) : null;
   const delivery = isCustomer ? deliveryLabel(message) : null;
   const authorName =
     message.role === 'ai'
@@ -179,7 +187,11 @@ export const MessageBubble = memo(function MessageBubble({
             {message.role === 'agent' ? <Badge tone="brand">{t('author.agentBadge')}</Badge> : null}
           </div>
         ) : null}
-        {hasBubbleContent ? (
+        {claim ? (
+          <ClaimSummaryCard claim={claim} langAttr={langAttr} failed={delivery === 'failed'}>
+            <MessageAttachments attachments={message.attachments} canLoad={!!canLoadAttachments} />
+          </ClaimSummaryCard>
+        ) : hasBubbleContent ? (
           <div
             className={[
               styles.bubble,
@@ -224,3 +236,58 @@ export const MessageBubble = memo(function MessageBubble({
     </div>
   );
 });
+
+/** The customer's complaint from the wizard (see ./claimSummary): order, reason, claimed lines, note, photos. */
+function ClaimSummaryCard({ claim, langAttr, failed, children }: { claim: ClaimSummary; langAttr?: string; failed?: boolean; children?: ReactNode }) {
+  const t = useT(conversationMessages);
+  return (
+    <article className={[styles.claimCard, failed ? styles.bubbleFailed : ''].join(' ')} aria-label={t('claim.label', { id: claim.orderId, reason: claim.reason })} lang={langAttr}>
+      <div className={styles.claimHead}>
+        <span className={styles.claimIcon}>
+          <Icon name="receipt" size={16} />
+        </span>
+        <span className={styles.claimTitle}>{t('claim.title', { id: claim.orderId })}</span>
+        <span className={styles.claimReason}>{claim.reason}</span>
+      </div>
+      {claim.lines.length > 0 ? (
+        <ul className={styles.claimLines} aria-label={t('claim.items')}>
+          {claim.lines.map((line, i) => (
+            <li key={`${line.name}-${i}`}>
+              <span>{line.name}</span>
+              <span className={styles.claimQty}>×{line.quantity}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className={styles.claimWhole}>{t('claim.wholeOrder')}</p>
+      )}
+      {claim.note ? (
+        <p className={styles.claimNote}>
+          <span className={styles.claimNoteLabel}>{t('claim.note')}:</span> {claim.note}
+        </p>
+      ) : null}
+      {children}
+    </article>
+  );
+}
+
+/** The waiting acknowledgement (system message + `queue` card): the text plus queue position, wait and CS hours. */
+function QueueNote({ card, text, langAttr }: { card: QueueCard; text: string; langAttr?: string }) {
+  const t = useT(conversationMessages);
+  return (
+    <div className={styles.queueNote} role="note" aria-label={t('queue.label')}>
+      <span className={styles.queueIcon}>
+        <Icon name="headset" size={18} />
+      </span>
+      <div className={styles.queueText}>
+        <p lang={langAttr}>{text}</p>
+        <p className={styles.queueChips}>
+          {typeof card.queue_position === 'number' ? <span>{t('queue.position', { position: card.queue_position })}</span> : null}
+          {typeof card.eta_minutes === 'number' && card.cs_hours_open !== false ? <span>{t('queue.eta', { minutes: card.eta_minutes })}</span> : null}
+          {card.cs_hours ? <span>{t('queue.hours', { hours: card.cs_hours })}</span> : null}
+          {card.case_reference ? <span className="mono">{t('queue.case', { reference: card.case_reference })}</span> : null}
+        </p>
+      </div>
+    </div>
+  );
+}

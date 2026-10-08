@@ -881,3 +881,124 @@
     width: 100%;
   }
 }
+
+/* ---------- complaint from the wizard (customer side, replaces the green bubble) */
+.claimCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: min(100%, 420px);
+  padding: var(--space-3);
+  border: 1px solid var(--color-brand);
+  border-radius: var(--radius-lg);
+  border-bottom-right-radius: var(--radius-sm);
+  background: var(--color-surface-raised);
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+}
+
+.claimHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.claimIcon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--color-brand-subtle);
+  color: var(--color-brand);
+}
+
+.claimTitle {
+  font-weight: var(--weight-semibold);
+}
+
+.claimReason {
+  padding: 1px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--status-attention-bg);
+  color: var(--status-attention-text);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+}
+
+.claimLines {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-sunken);
+  list-style: none;
+}
+
+.claimLines li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.claimQty {
+  font-family: var(--font-mono);
+  font-weight: var(--weight-semibold);
+}
+
+.claimWhole {
+  color: var(--color-ink-muted);
+}
+
+.claimNote {
+  white-space: pre-wrap;
+}
+
+.claimNoteLabel {
+  color: var(--color-ink-muted);
+}
+
+/* ---------- waiting acknowledgement (system message with a queue card) */
+.queueNote {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  max-width: min(94%, 600px);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius-md);
+  background: var(--status-attention-bg);
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+}
+
+.queueIcon {
+  display: inline-flex;
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--status-attention-text);
+}
+
+.queueText {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.queueChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.queueChips span {
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-raised);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+}

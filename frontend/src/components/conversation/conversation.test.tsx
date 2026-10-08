@@ -182,24 +182,65 @@ describe('hide rules and citation markers', () => {
 });
 
 describe('MessageCards', () => {
-  it('renders order, refund and voucher cards and skips unknown kinds', () => {
+  it('renders order (market and food), refund and voucher cards and skips queue and unknown kinds', () => {
     renderWithProviders(
       <MessageCards
         cards={[
           {
             kind: 'order',
             order_id: 'ORD-10001',
-            merchant: 'Warung Sedap',
-            status: 'DELIVERING',
-            status_label: 'sedang diantar',
-            total: 76000,
-            items: [{ name: 'Nasi Goreng', quantity: 2, price: 28000 }],
-            eta_at: '2026-09-27T08:00:00+00:00',
+            vertical: 'MARKET',
+            merchant: 'Lumo Gadget Official',
+            merchant_badge: 'OFFICIAL',
+            status: 'SHIPPED',
+            status_label: 'Sedang dikirim',
+            total: 425000,
+            items: [{ item_id: 'itm_1', name: 'Mouse Wireless Lumo M2', variant: 'Hitam', quantity: 2, price: 119000 }],
+            subtotal: 238000,
+            delivery_fee: 24000,
+            service_fee: 1000,
+            discount: 0,
+            shipping_discount: 20000,
+            eta_at: '2026-09-28T08:00:00+00:00',
+            eta_minutes: null,
             delivered_at: null,
-            courier: { name: 'Bambang', vehicle: 'Honda Beat' },
-            timeline: [{ at: '2026-09-27T07:00:00+00:00', event: 'PICKED_UP', description: 'Diambil kurir' }],
+            courier: { name: 'Kilat Kirim', service: 'Reguler', tracking_number: 'KLT2610064471' },
+            driver: null,
+            timeline: [{ at: '2026-09-27T07:00:00+00:00', event: 'IN_TRANSIT', description: 'Paket tiba di hub Kilat Kirim Bandung' }],
           },
-          { kind: 'refund', refund_id: 'rfd_1', order_id: 'ORD-10001', amount: 38000, status: 'PENDING_APPROVAL', method: 'WALLET_CREDIT' },
+          {
+            kind: 'order',
+            order_id: 'ORD-11001',
+            vertical: 'FOOD',
+            merchant: 'Ayam Geprek Juara',
+            merchant_badge: null,
+            status: 'SHIPPED',
+            status_label: 'Pesanan sedang diantar',
+            total: 52000,
+            items: [{ item_id: 'itm_2', name: 'Ayam Geprek', variant: 'Level 3', quantity: 2, price: 21000 }],
+            subtotal: 42000,
+            delivery_fee: 8000,
+            service_fee: 2000,
+            discount: 0,
+            shipping_discount: 0,
+            eta_at: '2026-09-27T08:00:00+00:00',
+            eta_minutes: 12,
+            delivered_at: null,
+            courier: null,
+            driver: { name: 'Joko', vehicle: 'Honda Beat', plate: 'B 4821 KJT' },
+            timeline: [{ at: '2026-09-27T07:30:00+00:00', event: 'PICKED_UP', description: 'Driver mengambil pesanan' }],
+          },
+          {
+            kind: 'refund',
+            refund_id: 'rfd_1',
+            order_id: 'ORD-10001',
+            amount: 119000,
+            status: 'PENDING_APPROVAL',
+            status_label: 'menunggu persetujuan',
+            method: 'WALLET_CREDIT',
+            reason_code: 'DAMAGED_ITEM',
+            items: [{ name: 'Mouse Wireless Lumo M2', quantity: 1, amount: 119000 }],
+          },
           {
             kind: 'voucher',
             code: 'HEMAT10',
@@ -212,24 +253,49 @@ describe('MessageCards', () => {
               { condition: 'PAYMENT_METHOD', passed: null, detail: 'Belum ada data keranjang' },
             ],
           },
+          {
+            kind: 'queue',
+            queue_position: 2,
+            eta_minutes: 8,
+            cs_hours_open: true,
+            cs_opens_at: null,
+            cs_hours: '06.00-24.00 WIB',
+            case_reference: 'CS-ABC123',
+          },
           { kind: 'mystery' } as never,
         ]}
       />,
       { lang: 'id' },
     );
     const order = screen.getByRole('article', { name: 'Pesanan ORD-10001' });
-    expect(within(order).getByText('Sedang diantar')).toBeInTheDocument();
-    expect(within(order).getByText('Rp76.000')).toBeInTheDocument();
-    expect(within(order).getByText('Bambang, Honda Beat')).toBeInTheDocument();
-    expect(within(order).getByText('27 Sep 2026, 15.00 WIB')).toBeInTheDocument();
+    expect(within(order).getByText('Sedang dikirim')).toBeInTheDocument();
+    expect(within(order).getByText('Official Store')).toBeInTheDocument();
+    expect(within(order).getByText('Hitam')).toBeInTheDocument();
+    expect(within(order).getByText('Rp425.000')).toBeInTheDocument();
+    expect(within(order).getByText('Ongkos kirim')).toBeInTheDocument();
+    expect(within(order).getByText('-Rp20.000')).toBeInTheDocument();
+    expect(within(order).getByText('Biaya layanan')).toBeInTheDocument();
+    expect(within(order).queryByText('Diskon voucher')).not.toBeInTheDocument();
+    expect(within(order).getByText('Kilat Kirim (Reguler)')).toBeInTheDocument();
+    expect(within(order).getByText('KLT2610064471')).toBeInTheDocument();
+    expect(within(order).getByText('28 Sep 2026')).toBeInTheDocument();
+    expect(within(order).getByText('Dalam perjalanan')).toBeInTheDocument();
+    const food = screen.getByRole('article', { name: 'Pesanan ORD-11001' });
+    expect(within(food).getByText('Pesanan sedang diantar')).toBeInTheDocument();
+    expect(within(food).getByText('Biaya pengantaran')).toBeInTheDocument();
+    expect(within(food).getByText('Joko, Honda Beat, B 4821 KJT')).toBeInTheDocument();
+    expect(within(food).getByText('15.00 WIB (sekitar 12 menit lagi)')).toBeInTheDocument();
+    expect(within(food).getByText('Driver mengambil pesanan', { selector: 'strong' })).toBeInTheDocument();
     const refund = screen.getByRole('article', { name: 'Refund' });
     expect(within(refund).getByText('Menunggu persetujuan')).toBeInTheDocument();
     expect(within(refund).getByText('Saldo akun')).toBeInTheDocument();
+    expect(within(refund).getByText('Barang rusak')).toBeInTheDocument();
+    expect(within(refund).getByText('Jumlah: 1')).toBeInTheDocument();
     const voucher = screen.getByRole('article', { name: 'Voucher HEMAT10' });
     expect(within(voucher).getByText('Tidak bisa dipakai')).toBeInTheDocument();
     expect(within(voucher).getByText('Tidak terpenuhi')).toBeInTheDocument();
     expect(within(voucher).getByText('Belum bisa dicek')).toBeInTheDocument();
-    expect(screen.getAllByRole('article')).toHaveLength(3);
+    expect(screen.getAllByRole('article')).toHaveLength(4);
   });
 });
 
