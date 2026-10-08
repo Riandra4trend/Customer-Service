@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react';
 import { Link, Outlet, useLocation } from 'react-router';
 import { useAuth } from '../../lib/auth';
 import { cx } from '../../ui';
@@ -42,9 +43,23 @@ function CmsSectionNav() {
   const t = useCmsT();
   const { pathname } = useLocation();
   const path = pathname.replace(/\/+$/, '') || '/';
+  const listRef = useRef<HTMLUListElement>(null);
+
+  // On a phone the strip scrolls sideways: bring the current section into view (horizontally only, the page
+  // itself does not move).
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    const current = list?.querySelector<HTMLElement>('[aria-current]');
+    if (!list || !current || list.scrollWidth <= list.clientWidth) return;
+    const left = current.offsetLeft - list.offsetLeft;
+    if (left < list.scrollLeft || left + current.offsetWidth > list.scrollLeft + list.clientWidth) {
+      list.scrollLeft = Math.max(0, left - (list.clientWidth - current.offsetWidth) / 2);
+    }
+  }, [path]);
+
   return (
     <nav className={styles.subnav} aria-label={t('nav.label')}>
-      <ul className={styles.subnavList}>
+      <ul ref={listRef} className={styles.subnavList}>
         {SECTIONS.map((s) => {
           const active = s.match(path);
           return (

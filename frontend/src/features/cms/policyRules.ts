@@ -1,6 +1,7 @@
 /**
  * Policy rule sets (contract/cms.md 4.9 and 6 Q1/Q2): the built-in defaults (not exposed by any endpoint),
  * effective rules, overrides diff and client-side validation mirroring POST /api/cms/policies.
+ * The defaults mirror app/domain/policy.py DEFAULT_RULES (marketplace rules, spec section 2).
  */
 import { timeOf } from './lifecycle';
 import {
@@ -13,27 +14,28 @@ import {
 
 export const DEFAULT_RULES: PolicyRulesByKey = {
   refund: {
-    claim_window_hours: { WRONG_ITEM: 24, MISSING_ITEM: 24, DAMAGED_ITEM: 24, QUALITY_ISSUE: 12, NOT_RECEIVED: 48 },
-    auto_approve_max_amount: 50_000,
-    photo_required_above: 30_000,
-    high_value_order_threshold: 500_000,
-    max_refunds_per_order: 1,
+    // Item complaints 7 days after delivery; "package marked delivered but not received" 3 days.
+    claim_window_hours: { WRONG_ITEM: 168, MISSING_ITEM: 168, DAMAGED_ITEM: 168, NOT_AS_DESCRIBED: 168, NOT_RECEIVED: 72 },
+    auto_approve_max_amount: 150_000,
+    photo_required_above: 50_000,
+    high_value_order_threshold: 2_000_000,
+    max_claims_per_order: 3,
     not_received_include_fees: true,
-    severe_late_minutes: 60,
+    late_shipment_hours: 48,
   },
   cancellation: {
-    free_cancel_statuses: ['CREATED', 'PAYMENT_CONFIRMED'],
-    merchant_accepted_grace_minutes: 5,
-    non_cancellable_statuses: ['PICKED_UP', 'DELIVERING', 'DELIVERED'],
+    free_cancel_statuses: ['AWAITING_PAYMENT', 'PAID'],
+    processing_grace_minutes: 60,
+    non_cancellable_statuses: ['SHIPPED', 'DELIVERED', 'COMPLETED'],
   },
-  payment: { duplicate_window_minutes: 15, duplicate_auto_reverse_max: 500_000 },
+  payment: { duplicate_window_minutes: 15, duplicate_auto_reverse_max: 2_000_000 },
 };
 
-/** Server cap on what the AI may refund on its own, whatever auto_approve_max_amount says. */
-export const AI_AUTO_REFUND_LIMIT = 75_000;
+/** Server cap on what the AI may refund on its own (config ai_auto_refund_limit), whatever the rule set says. */
+export const AI_AUTO_REFUND_LIMIT = 150_000;
 
 /** How each rule is edited and shown. */
-export type RuleKind = 'money' | 'minutes' | 'count' | 'bool' | 'statuses' | 'claimWindows';
+export type RuleKind = 'money' | 'minutes' | 'hours' | 'count' | 'bool' | 'statuses' | 'claimWindows';
 
 export const RULE_KINDS: { [K in PolicyKey]: Record<keyof PolicyRulesByKey[K], RuleKind> } = {
   refund: {
@@ -41,13 +43,13 @@ export const RULE_KINDS: { [K in PolicyKey]: Record<keyof PolicyRulesByKey[K], R
     auto_approve_max_amount: 'money',
     photo_required_above: 'money',
     high_value_order_threshold: 'money',
-    max_refunds_per_order: 'count',
+    max_claims_per_order: 'count',
     not_received_include_fees: 'bool',
-    severe_late_minutes: 'minutes',
+    late_shipment_hours: 'hours',
   },
   cancellation: {
     free_cancel_statuses: 'statuses',
-    merchant_accepted_grace_minutes: 'minutes',
+    processing_grace_minutes: 'minutes',
     non_cancellable_statuses: 'statuses',
   },
   payment: { duplicate_window_minutes: 'minutes', duplicate_auto_reverse_max: 'money' },
@@ -61,7 +63,7 @@ export function ruleKind(key: PolicyKey, rule: string): RuleKind | null {
   return (RULE_KINDS[key] as Record<string, RuleKind>)[rule] ?? null;
 }
 
-function defaultsOf(key: PolicyKey): Record<string, unknown> {
+export function defaultsOf(key: PolicyKey): Record<string, unknown> {
   return DEFAULT_RULES[key] as unknown as Record<string, unknown>;
 }
 
@@ -70,13 +72,13 @@ export function effectiveRules(key: PolicyKey, overrides: Record<string, unknown
   return { ...defaultsOf(key), ...overrides };
 }
 
-function sameValue(a: unknown, b: unknown): boolean {
+export function sameValue(a: unknown, b: unknown): boolean {
   if (Array.isArray(a) && Array.isArray(b)) {
     return a.length === b.length && [...a].sort().join('|') === [...b].sort().join('|');
   }
   if (a && b && typeof a === 'object' && typeof b === 'object') {
-    const ka = Object.keys(a as object);
-    const kb = Object.keys(b as object);
+    const ka = Object.keys(a);
+    const kb = Object.keys(b);
     return ka.length === kb.length && ka.every((k) => sameValue((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
   }
   return a === b;
@@ -99,7 +101,7 @@ export function changedRules(key: PolicyKey, overrides: Record<string, unknown>)
   return Object.keys(overrides).filter((rule) => !sameValue(overrides[rule], defaults[rule]));
 }
 
-/** A stored claim_window_hours override that lacks a reason makes NOT_RECEIVED refunds fail (contract 6 Q2). */
+/** A stored claim_window_hours override that lacks a reason leaves complaints with that reason without a window. */
 export function hasIncompleteClaimWindows(set: Pick<PolicyRuleSet, 'policy_key' | 'rules'>): boolean {
   if (set.policy_key !== 'refund') return false;
   const map = set.rules.claim_window_hours;
@@ -151,11 +153,17 @@ export function validateOverrides(key: PolicyKey, rules: unknown): RuleError[] {
   return errors;
 }
 
+/**
+ * Activation stamps effective_from with the server's clock, and a page clock ticks once a minute (and may run a
+ * little behind the server): a set activated a moment ago must already count as in force.
+ */
+const CLOCK_TOLERANCE_MS = 5 * 60_000;
+
 /** The ACTIVE set in force for a key (effective_from <= now), or null = built-in defaults. */
 export function activeRuleSet(policies: readonly PolicyRuleSet[], key: PolicyKey, now: number): PolicyRuleSet | null {
   return (
     policies
-      .filter((p) => p.policy_key === key && p.status === 'ACTIVE' && (timeOf(p.effective_from) ?? 0) <= now)
+      .filter((p) => p.policy_key === key && p.status === 'ACTIVE' && (timeOf(p.effective_from) ?? 0) <= now + CLOCK_TOLERANCE_MS)
       .sort((a, b) => (timeOf(b.effective_from) ?? 0) - (timeOf(a.effective_from) ?? 0))[0] ?? null
   );
 }

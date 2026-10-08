@@ -24,12 +24,20 @@ export type AuditResult = 'success' | 'denied' | 'rejected' | 'failed' | 'duplic
 export const WINDOW_HOURS = [1, 24, 168, 720] as const;
 export type WindowHours = (typeof WINDOW_HOURS)[number];
 
+/** A customer satisfaction score (1 = very unhappy, 5 = very happy), as the keys of `csat_distribution`. */
+export const CSAT_SCORES = ['5', '4', '3', '2', '1'] as const;
+export type CsatScore = (typeof CSAT_SCORES)[number];
+
 export interface ConversationMetrics {
   total: number;
   ai_resolved: number;
   human_escalated: number;
   automation_rate: number | null;
   escalation_rate: number | null;
+  /** Average rating given in the window (2 decimals), null without ratings. Optional: older backends. */
+  csat_avg?: number | null;
+  csat_count?: number;
+  csat_distribution?: Partial<Record<CsatScore, number>>;
 }
 
 export interface CaseMetrics {
@@ -114,6 +122,21 @@ export interface SeriesSlot {
   avg_latency_ms: number | null;
 }
 
+export type Vertical = 'MARKET' | 'FOOD';
+export const VERTICALS: readonly Vertical[] = ['MARKET', 'FOOD'];
+
+/** One business line in the window: orders by placed_at, refunds and cases by created_at. */
+export interface VerticalMetrics {
+  orders: number;
+  /** Orders placed through checkout (simulated), a subset of `orders`. */
+  checkout_orders: number;
+  refunds: number;
+  refund_amount_completed: number;
+  cases: number;
+}
+
+export type ByVerticalMetrics = Record<Vertical, VerticalMetrics> & { cases_without_order: number };
+
 export interface OpsMetrics {
   window_hours: number;
   conversations: ConversationMetrics;
@@ -127,6 +150,8 @@ export interface OpsMetrics {
   intents: IntentCounts;
   outcomes: OutcomeCounts;
   series: SeriesBucket[];
+  /** Orders, refunds and cases per business line (Belanja / Makanan). Optional: older backends. */
+  by_vertical?: ByVerticalMetrics;
 }
 
 export interface ToolAuthorization {
@@ -223,16 +248,25 @@ export interface OrderDetail {
   order_id: string;
   customer_id: string;
   status: string;
-  merchant: { id: string; name: string; city: string } | null;
-  items: { name: string; quantity: number; unit_price: number; notes: string | null }[];
+  /** MARKET (Belanja) or FOOD (Makanan); missing on older backends (= MARKET). */
+  vertical?: string | null;
+  merchant: { id: string; name: string; city: string; badge?: string | null; cuisine?: string | null } | null;
+  /** Food orders: the driver (null until one is assigned). */
+  driver?: { name: string; vehicle: string | null; plate: string | null } | null;
+  /** The logistics company (market) or the driver record (food). */
+  courier?: { name: string; service: string | null; kind?: string | null } | null;
+  tracking_number?: string | null;
+  items: { name: string; variant?: string | null; quantity: number; unit_price: number; notes: string | null; claimed_quantity?: number }[];
   subtotal: number;
   delivery_fee: number;
   service_fee: number;
   discount: number;
+  shipping_discount?: number;
   total: number;
   voucher_code: string | null;
   payment_method: string;
   placed_at: string;
+  eta_at?: string | null;
   delivered_at: string | null;
   cancelled_at: string | null;
   cancellation_reason: string | null;
@@ -243,6 +277,8 @@ export interface OrderDetail {
     amount: number;
     status: string;
     reason_code: string;
+    method?: string | null;
+    items?: { name: string; quantity: number; amount: number }[];
     requested_by_type: string;
     policy_version: string | null;
     created_at: string;

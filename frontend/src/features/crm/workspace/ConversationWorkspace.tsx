@@ -7,18 +7,18 @@ import { describeError, isApiError, type ChatMessage, type Citation, type Conver
 import { useAuth } from '../../../lib/auth';
 import { useLang, useT } from '../../../lib/i18n';
 import { fetchStaffConversationEvents, useStaffConversationEvents, type StaffCrmFrame } from '../../../lib/ws';
-import { Button, EmptyState, ErrorState, LinkButton, Skeleton, Tabs, toast } from '../../../ui';
-import { crmKeys, postMessage, postRequestInfo, useAgents, useConversationDetail, useCustomerProfile } from '../api';
+import { Button, EmptyState, ErrorState, Icon, LinkButton, Skeleton, Tabs, toast, type IconName } from '../../../ui';
+import { crmKeys, postMessage, postRequestInfo, useAgents, useConversationDetail, useCustomerProfile, useOrderDetail } from '../api';
 import { crmMessages } from '../i18n';
 import { useCrmQueueLive } from '../live';
-import { applyConversationEvents, computeAbilities, firstName, newClientId } from '../logic';
+import { applyConversationEvents, computeAbilities, firstName, newClientId, verticalOf } from '../logic';
 import { useAssistFeedback, useTakeover, upsertMessageInDetail } from '../mutations';
 import { queueLocation } from '../navigation';
 import { OrderDrawer, SourceDrawer } from '../OrderDrawer';
 import { ActionsPanel } from '../tools/ActionsPanel';
 import type { ToolContext } from '../tools/ToolDialogs';
 import type { AssistResponse, ConversationDetail } from '../types';
-import { useMediaQuery } from '../useMediaQuery';
+import { useElementWidth, useMediaQuery } from '../useMediaQuery';
 import { AssistPanel } from './AssistPanel';
 import { AssignDialog, EscalateDialog, RejectClaimDialog, ResolveDialog, ReturnToAiDialog } from './CaseDialogs';
 import { CasePanel, type CaseAction } from './CasePanel';
@@ -37,6 +37,29 @@ const QUEUE_PANE_KEY = 'cs.crm.queuePane';
 
 type SideTab = 'case' | 'customer' | 'assist' | 'actions' | 'history';
 type MobileTab = SideTab | 'conversation';
+
+const TAB_ICONS: Record<MobileTab, IconName> = {
+  conversation: 'chat',
+  case: 'ticket',
+  customer: 'person',
+  assist: 'note',
+  actions: 'receipt',
+  history: 'history',
+};
+
+/** Middle-column widths below which the header gets compact: icon-only back link, then Resolve in the menu. */
+const HEADER_COMPACT_PX = 760;
+const HEADER_TIGHT_PX = 600;
+
+/** Icon over a short label: five (six on phones) tabs fit a 300px side panel without hiding any. */
+function tabLabel(tab: MobileTab, text: string) {
+  return (
+    <span className={styles.tabLabel}>
+      <Icon name={TAB_ICONS[tab]} size={18} />
+      <span className={styles.tabText}>{text}</span>
+    </span>
+  );
+}
 
 interface OutboxItem {
   clientId: string;
@@ -230,6 +253,13 @@ function Workspace({ snapshot }: { snapshot: ConversationDetail }) {
   const conv = detail.conversation;
   const profile = useCustomerProfile(conv.customer_id);
   const agents = useAgents();
+  const orderId = detail.case?.order_id ?? conv.current_order_id;
+  const order = useOrderDetail(orderId);
+  // Unknown until the order loads (never flash the wrong service); a missing vertical means MARKET.
+  const vertical = orderId && order.data ? verticalOf(order.data.vertical) : null;
+  const [centerRef, centerWidth] = useElementWidth<HTMLDivElement>();
+  const compactHeader = narrow || (centerWidth !== null && centerWidth < HEADER_COMPACT_PX);
+  const tightHeader = narrow || (centerWidth !== null && centerWidth < HEADER_TIGHT_PX);
   const customerName =
     profile.data?.customer.name ?? detail.messages.find((m) => m.role === 'customer')?.author_name ?? conv.customer_id;
   const agentName = useCallback(
@@ -244,7 +274,8 @@ function Workspace({ snapshot }: { snapshot: ConversationDetail }) {
   );
 
   // ---------------- Layout state ----------------
-  const [sideTab, setSideTab] = useState<SideTab>('case');
+  // Most AI-only conversations have no case: open on the customer then, not on an empty case panel.
+  const [sideTab, setSideTab] = useState<SideTab>(() => (snapshot.case ? 'case' : 'customer'));
   const [mobileTab, setMobileTab] = useState<MobileTab>('conversation');
   const [queueOpen, setQueueOpen] = useState(readQueuePaneOpen);
   const [dialog, setDialog] = useState<CaseAction | null>(null);
@@ -299,6 +330,8 @@ function Workspace({ snapshot }: { snapshot: ConversationDetail }) {
         .then((res) => {
           upsertMessageInDetail(queryClient, id, res.message);
           setOutbox((o) => o.filter((x) => x.clientId !== item.clientId));
+          // The reply can set the case's first response, its status (request-info) and SLA: refresh the case.
+          scheduleRefetch();
           if (item.kind === 'request_info') {
             toast.success(t('composer.requestInfoSent'));
             // request-info ignores the `assist` flag: record the assist outcome through the feedback endpoint.
@@ -452,7 +485,8 @@ function Workspace({ snapshot }: { snapshot: ConversationDetail }) {
   const toolContext: ToolContext = {
     conversationId: id,
     customerId: conv.customer_id,
-    orderId: detail.case?.order_id ?? conv.current_order_id,
+    orderId,
+    vertical,
     can: detail.can,
     meId,
     customerSentPhoto: detail.messages.some((m) => m.role === 'customer' && m.attachments.some((a) => a.mime_type.startsWith('image/'))),
@@ -462,6 +496,7 @@ function Workspace({ snapshot }: { snapshot: ConversationDetail }) {
     <div className={styles.conversationArea}>
       <ConnectionBanner state={live.state} onRetry={live.retryNow} />
       <Transcript
+        key={id}
         messages={messages}
         viewer="staff"
         label={t('ws.transcript', { name: customerName })}
@@ -511,10 +546,10 @@ function Workspace({ snapshot }: { snapshot: ConversationDetail }) {
     </div>
   );
 
-  const sidePanels: { id: SideTab; label: string; panel: ReactNode }[] = [
+  const sidePanels: { id: SideTab; label: ReactNode; panel: ReactNode }[] = [
     {
       id: 'case',
-      label: t('ws.tab.case'),
+      label: tabLabel('case', t('ws.tab.case')),
       panel: (
         <CasePanel
           detail={detail}
@@ -523,13 +558,18 @@ function Workspace({ snapshot }: { snapshot: ConversationDetail }) {
           onAction={setDialog}
           onOpenOrder={setOrderDrawer}
           handedBack={handedBack}
+          vertical={vertical}
         />
       ),
     },
-    { id: 'customer', label: t('ws.tab.customer'), panel: <CustomerPanel customerId={conv.customer_id} conversationId={id} onOpenOrder={setOrderDrawer} /> },
+    {
+      id: 'customer',
+      label: tabLabel('customer', t('ws.tab.customer')),
+      panel: <CustomerPanel customerId={conv.customer_id} conversationId={id} currentOrderId={orderId} onOpenOrder={setOrderDrawer} />,
+    },
     {
       id: 'assist',
-      label: t('ws.tab.assist'),
+      label: tabLabel('assist', t('ws.tab.assist')),
       panel: (
         <AssistPanel
           conversationId={id}
@@ -541,15 +581,15 @@ function Workspace({ snapshot }: { snapshot: ConversationDetail }) {
         />
       ),
     },
-    { id: 'actions', label: t('ws.tab.actions'), panel: <ActionsPanel ctx={toolContext} /> },
-    { id: 'history', label: t('ws.tab.history'), panel: <HistoryPanel timeline={detail.timeline} caseData={detail.case} /> },
+    { id: 'actions', label: tabLabel('actions', t('ws.tab.actions')), panel: <ActionsPanel ctx={toolContext} /> },
+    { id: 'history', label: tabLabel('history', t('ws.tab.history')), panel: <HistoryPanel timeline={detail.timeline} caseData={detail.case} /> },
   ];
 
   const c = detail.case;
   return (
     <div className={styles.workspace}>
       {wide && queueOpen ? <QueuePane currentId={id} /> : null}
-      <div className={styles.center}>
+      <div className={styles.center} ref={centerRef}>
         <WorkspaceHeader
           detail={detail}
           customerName={customerName}
@@ -559,7 +599,9 @@ function Workspace({ snapshot }: { snapshot: ConversationDetail }) {
           onOpenCustomer={() => showPanel('customer')}
           onOpenOrder={setOrderDrawer}
           queueToggle={wide ? { open: queueOpen, onToggle: toggleQueue } : undefined}
-          compact={narrow}
+          compact={compactHeader}
+          resolveInMenu={tightHeader}
+          vertical={vertical}
         />
         {narrow ? (
           <Tabs
@@ -567,7 +609,7 @@ function Workspace({ snapshot }: { snapshot: ConversationDetail }) {
             value={mobileTab}
             onChange={(v) => setMobileTab(v as MobileTab)}
             className={styles.mobileTabs}
-            items={[{ id: 'conversation', label: t('ws.tab.conversation'), panel: conversationArea }, ...sidePanels]}
+            items={[{ id: 'conversation', label: tabLabel('conversation', t('ws.tab.conversation')), panel: conversationArea }, ...sidePanels]}
           />
         ) : (
           conversationArea

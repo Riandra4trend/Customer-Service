@@ -1,25 +1,49 @@
+import { useMemo } from 'react';
 import { Link } from 'react-router';
+import { VERTICALS } from '../../../lib/api';
 import { useLabels, useT } from '../../../lib/i18n';
 import { caseStatusTone, conversationStatusTone, orderStatusTone, refundStatusTone } from '../../../lib/status';
-import { Avatar, Badge, ErrorState, Money, Skeleton, Timestamp } from '../../../ui';
+import { Avatar, Badge, ErrorState, Icon, Money, Skeleton, Timestamp, cx } from '../../../ui';
 import { useCustomerProfile } from '../api';
 import { crmMessages } from '../i18n';
 import { useCrmLabels } from '../labels';
+import { verticalOf } from '../logic';
 import styles from '../Panels.module.css';
-import { Field, Fields, Notice, Section } from '../shared';
+import { CrmGlyph, Field, Fields, Notice, Section } from '../shared';
+import type { CustomerOrderRow } from '../types';
 
 interface CustomerPanelProps {
   customerId: string;
   conversationId: string;
+  /** The conversation's order (highlighted in the order list). */
+  currentOrderId?: string | null;
   onOpenOrder: (orderId: string) => void;
 }
 
+/** "Kilat Kirim · KLT2610064471" (market) or "Driver Agus · B 3310 PQR" (food), when known. */
+function useOrderCarrier() {
+  const t = useT(crmMessages);
+  return (o: CustomerOrderRow): string | null => {
+    if (verticalOf(o.vertical) === 'FOOD') {
+      if (!o.driver) return null;
+      return [t('cust.order.driver', { name: o.driver.name }), o.driver.plate].filter(Boolean).join(' · ');
+    }
+    const parts = [o.courier ? [o.courier.name, o.courier.service].filter(Boolean).join(' ') : null, o.tracking_number ?? null].filter(Boolean);
+    return parts.length ? parts.join(' · ') : null;
+  };
+}
+
 /** Customer 360 (GET /api/crm/customers/{id}): identity (masked for agents), stats, history and risk. */
-export function CustomerPanel({ customerId, conversationId, onOpenOrder }: CustomerPanelProps) {
+export function CustomerPanel({ customerId, conversationId, currentOrderId, onOpenOrder }: CustomerPanelProps) {
   const t = useT(crmMessages);
   const labels = useLabels();
   const crm = useCrmLabels();
+  const carrier = useOrderCarrier();
   const query = useCustomerProfile(customerId);
+  const orderVerticals = useMemo(
+    () => new Map((query.data?.recent_orders ?? []).map((o) => [o.order_id, verticalOf(o.vertical)] as const)),
+    [query.data],
+  );
 
   if (query.isPending) {
     return (
@@ -99,6 +123,43 @@ export function CustomerPanel({ customerId, conversationId, onOpenOrder }: Custo
             <dd className="mono">{p.stats.open_cases}</dd>
           </div>
         </dl>
+        {p.stats.by_vertical ? (
+          <table className={styles.verticalStats}>
+            <caption className="visually-hidden">{t('cust.byVertical')}</caption>
+            <thead>
+              <tr>
+                <td />
+                {VERTICALS.map((v) => (
+                  <th key={v} scope="col">
+                    <span className={styles.verticalHead}>
+                      {v === 'FOOD' ? <CrmGlyph name="food" size={14} /> : <Icon name="bag" size={14} />}
+                      {labels.vertical(v)}
+                    </span>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {(
+                [
+                  ['cust.stats.orders', (v: (typeof VERTICALS)[number]) => p.stats.by_vertical?.[v]?.order_count ?? 0, false],
+                  ['cust.stats.refunds', (v: (typeof VERTICALS)[number]) => p.stats.by_vertical?.[v]?.refunds_30d ?? 0, false],
+                  ['cust.stats.refundAmount', (v: (typeof VERTICALS)[number]) => p.stats.by_vertical?.[v]?.refund_amount_30d ?? 0, true],
+                  ['cust.stats.claims', (v: (typeof VERTICALS)[number]) => p.stats.by_vertical?.[v]?.claims_90d ?? 0, false],
+                ] as const
+              ).map(([key, value, money]) => (
+                <tr key={key}>
+                  <th scope="row">{t(key)}</th>
+                  {VERTICALS.map((v) => (
+                    <td key={v} className={styles.num}>
+                      {money ? <Money amount={value(v)} /> : value(v)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : null}
       </Section>
 
       {p.risk ? (
@@ -129,22 +190,41 @@ export function CustomerPanel({ customerId, conversationId, onOpenOrder }: Custo
           <p className={styles.empty}>{t('cust.empty.orders')}</p>
         ) : (
           <ul className={styles.plainList}>
-            {p.recent_orders.map((o) => (
-              <li key={o.order_id}>
-                <button type="button" className={styles.rowButton} onClick={() => onOpenOrder(o.order_id)} aria-label={t('cust.openOrder', { id: o.order_id })}>
-                  <span className={styles.listMain}>
-                    <span className="mono">{o.order_id}</span>
-                    <span className={styles.subtle}>
-                      {o.merchant} · <Timestamp value={o.placed_at} mode="date" />
+            {p.recent_orders.map((o) => {
+              const vertical = verticalOf(o.vertical);
+              const via = carrier(o);
+              const current = !!currentOrderId && o.order_id === currentOrderId;
+              return (
+                <li key={o.order_id}>
+                  <button
+                    type="button"
+                    className={cx(styles.rowButton, current && styles.rowButtonCurrent)}
+                    onClick={() => onOpenOrder(o.order_id)}
+                    aria-label={t('cust.openOrder', { id: o.order_id })}
+                  >
+                    <span className={styles.orderIcon} title={labels.vertical(vertical)}>
+                      {vertical === 'FOOD' ? <CrmGlyph name="food" size={18} /> : <Icon name="bag" size={18} />}
+                      <span className="visually-hidden">{labels.vertical(vertical)}</span>
                     </span>
-                  </span>
-                  <span className={styles.listSide}>
-                    <Money amount={o.total} />
-                    <Badge tone={orderStatusTone(o.status)}>{labels.orderStatus(o.status)}</Badge>
-                  </span>
-                </button>
-              </li>
-            ))}
+                    <span className={styles.listMain}>
+                      <span className={styles.orderTitle}>
+                        <span className="mono">{o.order_id}</span>
+                        {current ? <span className={styles.current}>{t('cust.order.current')}</span> : null}
+                      </span>
+                      <span className={styles.subtle}>
+                        {o.merchant} · <Timestamp value={o.placed_at} mode="date" />
+                        {o.item_count ? ` · ${t('cust.order.items', { count: o.item_count })}` : ''}
+                      </span>
+                      {via ? <span className={styles.subtle}>{via}</span> : null}
+                    </span>
+                    <span className={styles.listSide}>
+                      <Money amount={o.total} />
+                      <Badge tone={orderStatusTone(o.status)}>{labels.orderStatus(o.status, vertical)}</Badge>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         )}
       </Section>
@@ -159,7 +239,8 @@ export function CustomerPanel({ customerId, conversationId, onOpenOrder }: Custo
                 <span className={styles.listMain}>
                   <span className="mono">{r.refund_id}</span>
                   <span className={styles.subtle}>
-                    <span className="mono">{r.order_id}</span> · {crm.refundReason(r.reason_code)} · <Timestamp value={r.created_at} mode="date" />
+                    <span className="mono">{r.order_id}</span> · {crm.refundReason(r.reason_code, orderVerticals.get(r.order_id))} ·{' '}
+                    <Timestamp value={r.created_at} mode="date" />
                   </span>
                 </span>
                 <span className={styles.listSide}>

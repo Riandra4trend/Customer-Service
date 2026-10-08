@@ -1,0 +1,663 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.page > header {
+  margin-bottom: 0;
+}
+
+.headMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.orderId {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+}
+
+.liveNote {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+}
+
+.liveDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-brand);
+  animation: pulse 1.6s var(--ease-standard) infinite;
+}
+
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
+  align-items: start;
+  gap: var(--space-4);
+}
+
+.mainCol,
+.sideCol {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.sideCol {
+  position: sticky;
+  top: var(--space-4);
+}
+
+@media (max-width: 959px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sideCol {
+    position: static;
+  }
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+}
+
+.sectionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.sectionTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-md);
+}
+
+.sectionIcon {
+  color: var(--color-brand);
+}
+
+.muted {
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+}
+
+.placed {
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+  text-align: center;
+}
+
+/* ---------------- Status hero (stepper / food progress) ---------------- */
+.hero {
+  gap: var(--space-4);
+}
+
+.heroFood {
+  background: linear-gradient(180deg, var(--color-brand-subtle), var(--color-surface-raised) 70%);
+}
+
+.heroTitle {
+  font-size: var(--text-lg);
+}
+
+.foodTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
+.eta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border-radius: 18px;
+  background: var(--color-brand);
+  color: var(--color-on-brand);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.lateNote {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--status-attention-bg);
+  color: var(--status-attention-text);
+  font-size: var(--text-sm);
+}
+
+.steps {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stepsFood {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.step {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  text-align: center;
+}
+
+/* The connector to the previous step. */
+.step + .step::before {
+  content: '';
+  position: absolute;
+  top: 11px;
+  right: calc(50% + 14px);
+  left: calc(-50% + 14px);
+  height: 2px;
+  border-radius: 1px;
+  background: var(--color-border);
+}
+
+.stepDone + .step::before,
+.stepDone + .stepDone::before {
+  background: var(--color-brand);
+}
+
+.stepDot {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--color-border-strong);
+  border-radius: 50%;
+  background: var(--color-surface-raised);
+  color: var(--color-on-brand);
+}
+
+.stepDone .stepDot {
+  border-color: var(--color-brand);
+  background: var(--color-brand);
+}
+
+.stepCurrent .stepDot {
+  border-color: var(--color-brand);
+  box-shadow: 0 0 0 4px var(--color-brand-subtle);
+}
+
+.stepCurrent .stepDot::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-brand);
+}
+
+.stepLabel {
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-tight);
+}
+
+.stepDone .stepLabel,
+.stepCurrent .stepLabel {
+  color: var(--color-ink);
+}
+
+.stepCurrent .stepLabel {
+  font-weight: var(--weight-semibold);
+}
+
+.stepTime {
+  color: var(--color-ink-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------------- Driver ---------------- */
+.driver {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+}
+
+.driverIcon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--color-surface-sunken);
+  color: var(--color-ink-muted);
+}
+
+.driverText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.driverLabel {
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+}
+
+.driverName {
+  font-weight: var(--weight-semibold);
+}
+
+.driverVehicle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+}
+
+.driverPrivacy {
+  margin-top: 2px;
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+}
+
+/* ---------------- Cancelled ---------------- */
+.cancelled {
+  border-color: var(--status-neutral-bg);
+  background: var(--status-neutral-bg);
+}
+
+/* ---------------- Payment ---------------- */
+.payPanel {
+  border-color: var(--color-accent);
+  background: var(--color-accent-subtle);
+}
+
+.payGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.payGrid > div {
+  display: grid;
+  gap: 2px;
+}
+
+.payGrid dt {
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+}
+
+.payGrid dd {
+  margin: 0;
+}
+
+.payAmount {
+  font-size: var(--text-xl);
+  font-weight: var(--weight-semibold);
+}
+
+.va {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-md);
+  white-space: nowrap;
+}
+
+.countdown,
+.expired {
+  display: block;
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.countdown {
+  color: var(--status-attention-text);
+}
+
+.expired {
+  color: var(--status-danger-text);
+}
+
+.howTo summary {
+  cursor: pointer;
+  color: var(--color-brand);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.howTo ol {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-5);
+  font-size: var(--text-sm);
+}
+
+.payActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.errorText {
+  color: var(--status-danger-text);
+  font-size: var(--text-sm);
+}
+
+/* ---------------- Shipping / timeline ---------------- */
+.dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.dl dt {
+  color: var(--color-ink-muted);
+}
+
+.dl dd {
+  margin: 0;
+  min-width: 0;
+}
+
+.resi {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.timeline {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.timelineItem {
+  position: relative;
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  padding-bottom: var(--space-3);
+}
+
+.timelineItem:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: 14px;
+  bottom: 0;
+  left: 5px;
+  width: 2px;
+  background: var(--color-border);
+}
+
+.timelineDot {
+  width: 12px;
+  height: 12px;
+  margin-top: 4px;
+  border-radius: 50%;
+  background: var(--color-border-strong);
+}
+
+.timelineLatest .timelineDot {
+  background: var(--color-brand);
+  box-shadow: 0 0 0 3px var(--color-brand-subtle);
+}
+
+.timelineText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.timelineEvent {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.timelineLatest .timelineEvent {
+  color: var(--color-brand);
+  font-weight: var(--weight-semibold);
+}
+
+.timelineDesc {
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+}
+
+.timelineTime {
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  .timelineItem {
+    grid-template-columns: 16px minmax(0, 1fr);
+  }
+
+  .timelineTime {
+    grid-column: 2;
+    margin-top: -4px;
+  }
+}
+
+.address {
+  font-size: var(--text-sm);
+}
+
+/* ---------------- Items ---------------- */
+.storeRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+}
+
+.items {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.itemText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.itemName {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.itemSub {
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+}
+
+.itemAmount {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+/* ---------------- Amounts ---------------- */
+.amounts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2) 0;
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.amounts dt {
+  color: var(--color-ink-muted);
+}
+
+.amounts dd {
+  margin: 0;
+  padding-left: var(--space-3);
+  text-align: right;
+}
+
+.minus {
+  color: var(--color-brand);
+}
+
+.amounts .totalLabel {
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-border);
+  color: var(--color-ink);
+  font-weight: var(--weight-semibold);
+}
+
+.totalValue {
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-border);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.refunded {
+  color: var(--color-brand);
+  font-weight: var(--weight-semibold);
+}
+
+.paymentDl {
+  padding-top: var(--space-3);
+  border-top: 1px dashed var(--color-border);
+}
+
+/* ---------------- Side ---------------- */
+.ctaBlock {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.ctaButtons {
+  justify-content: stretch;
+}
+
+.ctaButtons > * {
+  flex: 1 1 auto;
+}
+
+/* "Chat dengan Asisten AI tentang pesanan ini": a full sentence, so a wrapping row instead of a button. */
+.chatLink {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--tap-target);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+}
+
+.chatLink:hover {
+  border-color: var(--color-brand);
+  background: var(--color-brand-subtle);
+  color: var(--color-ink);
+  text-decoration: none;
+}
+
+.chatLink > svg:first-child {
+  color: var(--color-brand);
+}
+
+.chatLink > span {
+  flex: 1;
+}
+
+.plainList {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding-left: var(--space-5);
+  font-size: var(--text-sm);
+}
+
+.claimList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.caseRow {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.demo {
+  border-style: dashed;
+  background: var(--color-surface-sunken);
+}
+
+.demo > button {
+  align-self: flex-start;
+}

@@ -25,13 +25,14 @@ from app.llm.factory import get_providers
 log = logging.getLogger(__name__)
 
 _ANGRY = re.compile(r"(!!+|kecewa|parah|marah|bodoh|payah|kesal|worst|terrible|ridiculous|unacceptable|"
-                    r"tidak becus|sudah berkali|ga becus|gak becus)", re.I)
+                    r"disappointed|mengecewakan|tidak becus|sudah berkali|ga becus|gak becus|keterlaluan)",
+                    re.IGNORECASE)
 _CODE = re.compile(r"^[A-Z0-9]{4,20}$")
 
 
 def heuristic_sentiment(text: str) -> str:
     if _ANGRY.search(text):
-        return "angry" if text.count("!") >= 3 or re.search(r"bodoh|becus|worst", text, re.I) else "frustrated"
+        return "angry" if text.count("!") >= 3 or re.search(r"bodoh|becus|worst", text, re.IGNORECASE) else "frustrated"
     return "neutral"
 
 
@@ -63,7 +64,7 @@ async def understand(text: str, *, recent: list[tuple[str, str]], pending: dict 
               f"Latest customer message (data):\n<<<\n{mask_text(text)[:2000]}\n>>>")
     try:
         data = await llm.generate_json(system=UNDERSTAND_SYSTEM, prompt=prompt, schema=UNDERSTAND_SCHEMA,
-                                       purpose="understand", max_output_tokens=600)
+                                       purpose="understand", max_output_tokens=1024)
         intent = Intent(data["intent"])
         secondary = [Intent(i) for i in data.get("secondary_intents", []) if i in Intent.__members__][:3]
         regex = fallback.entities
@@ -75,11 +76,13 @@ async def understand(text: str, *, recent: list[tuple[str, str]], pending: dict 
         llm_voucher = str(data.get("voucher_code") or "").strip().upper()
         if not voucher and _CODE.match(llm_voucher):
             voucher = llm_voucher
+        llm_qty = data.get("quantity")
         entities = Entities(
             order_id=order_id, voucher_code=voucher, payment_id=regex.payment_id,
             items_expected=_clean_items(data.get("items_expected")) or regex.items_expected,
             items_received=_clean_items(data.get("items_received")) or regex.items_received,
             items_mentioned=_clean_items(data.get("items_affected")) or regex.items_mentioned,
+            quantity=regex.quantity or (int(llm_qty) if isinstance(llm_qty, int) and 0 < llm_qty < 100 else None),
         )
         conf = data.get("confirmation")
         return Understanding(

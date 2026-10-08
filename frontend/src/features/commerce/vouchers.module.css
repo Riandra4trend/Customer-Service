@@ -1,0 +1,300 @@
+/* ---------------- Promo ticket ---------------- */
+.ticket {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+}
+
+.ticketStub {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 56px;
+  border-right: 2px dashed var(--color-border);
+  background: var(--color-brand-subtle);
+  color: var(--color-brand);
+}
+
+.ticketShip .ticketStub {
+  background: var(--avatar-tone-2);
+  color: var(--color-ink);
+}
+
+.ticketOff .ticketStub {
+  background: var(--color-surface-sunken);
+  color: var(--color-ink-muted);
+}
+
+.ticketBody {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-3);
+}
+
+.ticketTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-2);
+}
+
+.ticketKind {
+  color: var(--color-brand);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.ticketOff .ticketKind {
+  color: var(--color-ink-muted);
+}
+
+.ticketTitle {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: var(--text-sm);
+  line-height: 1.35;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.ticketHint {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.listText .ticketHint {
+  display: block;
+}
+
+@media (max-width: 767px) {
+  .ticketStub {
+    width: 44px;
+  }
+
+  .ticketBody {
+    padding: var(--space-2) var(--space-3);
+  }
+}
+
+.ticketCode {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: auto;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.ticketCode .mono {
+  white-space: nowrap;
+}
+
+.ticketVertical {
+  white-space: nowrap;
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-regular);
+}
+
+/* ---------------- Checkout voucher section ---------------- */
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.sectionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.sectionTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-ink);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.sectionTitle svg {
+  color: var(--color-brand);
+}
+
+.form {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  height: var(--control-height);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-raised);
+  color: var(--color-ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  letter-spacing: 0.04em;
+}
+
+.input::placeholder {
+  font-family: var(--font-sans);
+  letter-spacing: 0;
+  color: var(--color-ink-muted);
+}
+
+.input:focus-visible {
+  border-color: var(--color-brand);
+  outline: var(--focus-outline);
+  outline-offset: 0;
+}
+
+.input[aria-invalid='true'] {
+  border-color: var(--color-danger);
+}
+
+@media (pointer: coarse) {
+  .input {
+    height: var(--tap-target);
+  }
+}
+
+.applied {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+  border: 1px dashed var(--color-brand);
+  border-radius: var(--radius-md);
+  background: var(--color-brand-subtle);
+}
+
+.appliedPending {
+  border-color: var(--color-border-strong);
+  background: var(--color-surface-sunken);
+}
+
+.appliedCode {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-shrink: 0;
+  color: var(--color-brand);
+  font-weight: var(--weight-semibold);
+}
+
+.appliedText {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-sm);
+}
+
+.rejected {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--status-danger-bg);
+  color: var(--status-danger-text);
+  font-size: var(--text-sm);
+}
+
+.rejected svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.rejected strong {
+  display: block;
+  font-weight: var(--weight-semibold);
+}
+
+.rejectedReason {
+  display: block;
+  color: var(--color-ink);
+}
+
+.none {
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.listItem {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-left: 4px solid var(--color-brand);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+}
+
+.listItemOff {
+  border-left-color: var(--color-border-strong);
+}
+
+.listItemOff .ticketKind {
+  color: var(--color-ink-muted);
+}
+
+.listText {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+}
+
+.listTitle {
+  font-size: var(--text-sm);
+}
+
+.listCode {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.shortfall {
+  color: var(--status-attention-text);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+}

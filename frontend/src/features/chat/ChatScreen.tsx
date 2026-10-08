@@ -1,14 +1,15 @@
-import { useCallback, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ConnectionBanner,
   SuggestedActions,
   Transcript,
   TypingIndicator,
   useOnlineStatus,
+  type ActivationOrigin,
   type TranscriptHandle,
   type TranscriptMessage,
 } from '../../components/conversation';
-import type { ChatMessage, Citation, OrderSummary, PendingAction, SuggestedAction } from '../../lib/api/types';
+import type { ChatMessage, Citation, Intent, OrderSummary, PendingAction, SuggestedAction } from '../../lib/api/types';
 import { useAuth } from '../../lib/auth';
 import { formatTime, parseApiDate, useNow } from '../../lib/format';
 import { translate, useLang, useT, type Lang } from '../../lib/i18n';
@@ -17,6 +18,7 @@ import { ChatBar } from './ChatBar';
 import {
   actionsEnabled,
   currentAgentName,
+  feedbackTargetId,
   firstCustomerLine,
   firstName,
   hasConversationContent,
@@ -33,9 +35,23 @@ import { chatMessages } from './i18n';
 import { CancelCountdown, FailedNote, FeedbackButtons, ItemPicker } from './MessageExtras';
 import { OrdersSheet } from './OrdersSheet';
 import { SourceDrawer } from './SourceDrawer';
-import { EndedPanel, HandoffNotice, ReopenedNote } from './StatusNotices';
-import { useChatConversation, type ChatController } from './useChatConversation';
+import { markConversationSeen } from '../help/seen';
+import { CsatCard, EndedPanel, HandoffBanner, ReopenedNote } from './StatusNotices';
+import { useChatConversation, type ChatController, type ChatStart } from './useChatConversation';
 import { Welcome } from './Welcome';
+
+/**
+ * How the help page was opened (features/help/entry): an order to talk about (a fresh conversation), a specific
+ * conversation, and what to send right away (the cancel request, or a question from the home page).
+ */
+export interface ChatEntry {
+  /** Unique per navigation: a new entry starts a new fresh conversation. */
+  id: string;
+  orderId: string | null;
+  conversationId: string | null;
+  topic?: 'cancel' | 'status';
+  ask?: string;
+}
 
 function progressText(progress: Progress | null, lang: Lang): string | undefined {
   if (!progress) return undefined;
@@ -48,15 +64,22 @@ function isExpired(pending: PendingAction | null | undefined, now: number): bool
   return !!pending && parseApiDate(pending.expires_at).getTime() <= now;
 }
 
+function startOf(entry: ChatEntry | null | undefined): ChatStart {
+  if (entry?.conversationId) return { kind: 'conversation', id: entry.conversationId };
+  if (entry && (entry.orderId || entry.ask)) return { kind: 'fresh', key: entry.id };
+  return { kind: 'resume' };
+}
+
 /**
- * The customer chat at "/": who is answering, the live transcript (streaming AI replies, cards, sources,
- * suggested actions, feedback), handoff state, and a composer that keeps working when the socket is down.
+ * The customer help chat at /help: who is answering, the live transcript (streaming AI replies, cards, sources,
+ * suggested actions, feedback), the handoff banner, CSAT after resolution, and a composer that keeps working when
+ * the socket is down.
  */
-export function ChatScreen() {
-  const chat = useChatConversation();
+export function ChatScreen({ entry }: { entry?: ChatEntry | null }) {
+  const chat = useChatConversation(startOf(entry));
   if (chat.phase === 'loading') return <ChatSkeleton />;
   if (chat.phase === 'error') return <ChatLoadError chat={chat} />;
-  return <ChatReady chat={chat} />;
+  return <ChatReady chat={chat} entry={entry ?? null} />;
 }
 
 function ChatSkeleton() {
@@ -96,7 +119,7 @@ function ChatLoadError({ chat }: { chat: ChatController }) {
   );
 }
 
-function ChatReady({ chat }: { chat: ChatController }) {
+function ChatReady({ chat, entry }: { chat: ChatController; entry: ChatEntry | null }) {
   const t = useT(chatMessages);
   const { lang } = useLang();
   const { user } = useAuth();
@@ -130,8 +153,16 @@ function ChatReady({ chat }: { chat: ChatController }) {
   const hasContent = hasConversationContent(state);
   const latest = latestAiMessage(state);
   const enabledActionsId = latest && actionsEnabled(state, latest.id) ? latest.id : null;
+  const feedbackId = feedbackTargetId(state, now);
 
   const { send, sendSuggested, setFeedback, discard, retry, notifyTyping, startNew, openConversation } = chat;
+
+  // The chip that was clicked disables (or the welcome unmounts), so focus would fall back to <body>. Keyboard
+  // users and mouse users continue in the composer; touch screens keep focus where it is (no keyboard pops up).
+  const continueInComposer = useCallback(({ viaKeyboard }: ActivationOrigin) => {
+    const touch = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+    if (viaKeyboard || !touch) composerRef.current?.focus();
+  }, []);
 
   const sendText = useCallback(
     (content: string, attachments?: ChatMessage['attachments']) => {
@@ -141,12 +172,61 @@ function ChatReady({ chat }: { chat: ChatController }) {
     [send],
   );
   const onSuggested = useCallback(
-    (action: SuggestedAction) => {
+    (action: SuggestedAction, origin: ActivationOrigin) => {
       sendSuggested(action);
       setPinKey((k) => k + 1);
+      continueInComposer(origin);
     },
-    [sendSuggested],
+    [sendSuggested, continueInComposer],
   );
+  const onStarter = useCallback(
+    (text: string, origin: ActivationOrigin) => {
+      sendText(text);
+      continueInComposer(origin);
+    },
+    [sendText, continueInComposer],
+  );
+  /** A question about one order: the reply action carries the order and the intent (the AI never asks "which?"). */
+  const askAboutOrder = useCallback(
+    (orderId: string, text: string, intent: Intent) => {
+      send({ content: text, action: { type: 'reply', text, intent, order_id: orderId } });
+      setPinKey((k) => k + 1);
+    },
+    [send],
+  );
+  const onOrderQuestion = useCallback(
+    (orderId: string, text: string, intent: Intent, origin: ActivationOrigin) => {
+      askAboutOrder(orderId, text, intent);
+      continueInComposer(origin);
+    },
+    [askAboutOrder, continueInComposer],
+  );
+
+  // Opened with something to send (the cancel request from an order, a question from Beranda): send it once,
+  // into the fresh conversation that was opened for it.
+  const sentEntry = useRef<string | null>(null);
+  const contentNow = hasConversationContent(state);
+  useEffect(() => {
+    if (!entry || sentEntry.current === entry.id || !conversationId || contentNow) return undefined;
+    const { orderId, topic, ask } = entry;
+    if (!(orderId && topic) && !ask) return undefined;
+    // Next tick: the send updates this screen's state (not allowed synchronously inside an effect).
+    const timer = setTimeout(() => {
+      if (sentEntry.current === entry.id) return;
+      sentEntry.current = entry.id;
+      if (orderId && topic === 'cancel') askAboutOrder(orderId, translate(chatMessages, 'q.cancel', { id: orderId }, contentLang), 'CANCEL_ORDER');
+      else if (orderId && topic === 'status') askAboutOrder(orderId, translate(chatMessages, 'q.where', { id: orderId }, contentLang), 'ORDER_STATUS');
+      else if (ask) sendText(ask);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [entry, conversationId, contentNow, askAboutOrder, sendText, contentLang]);
+
+  // Read marks for the Bantuan badge: everything shown here counts as seen.
+  const customerKey = user?.customer_id ?? user?.id ?? null;
+  const lastAt = state.messages[state.messages.length - 1]?.created_at ?? null;
+  useEffect(() => {
+    if (customerKey && conversationId && lastAt) markConversationSeen(customerKey, conversationId, lastAt);
+  }, [customerKey, conversationId, lastAt]);
   const openOrders = useCallback(() => setOrdersOpen(true), []);
 
   const failedById = useMemo(() => {
@@ -181,12 +261,12 @@ function ChatReady({ chat }: { chat: ChatController }) {
           />,
         );
       }
-      if (m.content.trim() && !m.id.startsWith('local:')) {
+      if (m.id === feedbackId) {
         blocks.push(<FeedbackButtons key="feedback" messageId={m.id} rating={m.feedback} onRate={setFeedback} />);
       }
       return blocks.length > 0 ? <>{blocks}</> : null;
     },
-    [failedById, discard, enabledActionsId, pending, contentLang, onSuggested, openOrders, setFeedback],
+    [failedById, discard, enabledActionsId, feedbackId, pending, contentLang, onSuggested, openOrders, setFeedback],
   );
 
   const onCitationOpen = useCallback((c: Citation) => setCitation(c), []);
@@ -219,6 +299,7 @@ function ChatReady({ chat }: { chat: ChatController }) {
         : t('composer.placeholder');
 
   const typingLabel = progressText(state.progress, contentLang);
+  const reopened = state.reopened && status === 'AI_ACTIVE';
   const after = (
     <>
       {aiWorking ? (
@@ -237,10 +318,13 @@ function ChatReady({ chat }: { chat: ChatController }) {
           </span>
         </div>
       ) : null}
-      {state.reopened && status === 'AI_ACTIVE' ? <ReopenedNote /> : null}
-      <HandoffNotice status={status} caseReference={conversation?.case_reference ?? null} agentName={agentName} />
+      {reopened ? <ReopenedNote /> : null}
+      {ended && conversation ? <CsatCard key={conversation.id} conversation={conversation} onRate={chat.rate} /> : null}
     </>
   );
+  // What `after` shows, as a value: the transcript re-pins when it changes, not on every render (the 5 s clock
+  // tick re-renders this screen and would otherwise pull a reader back to the bottom).
+  const afterKey = [aiWorking, typingLabel ?? '', agentTyping ?? '', reopened, status, conversation?.csat?.score ?? ''].join('|');
 
   const olderExist = state.messages.length >= 100 && (state.messages[0]?.seq ?? 1) > 1;
   const before = olderExist ? (
@@ -267,9 +351,11 @@ function ChatReady({ chat }: { chat: ChatController }) {
         onHandoff={() => setConfirm('handoff')}
         handoffPending={false}
       />
+      {conversation ? <HandoffBanner conversation={conversation} agentName={agentName} onReturnToAi={chat.backToAi} /> : null}
       <ConnectionBannerSlot chat={chat} />
       <div className={styles.transcriptWrap} aria-busy={chat.loadingOther || undefined}>
         <Transcript
+          key={conversationId}
           ref={transcriptRef}
           messages={messages}
           viewer="customer"
@@ -282,13 +368,16 @@ function ChatReady({ chat }: { chat: ChatController }) {
           canLoadAttachments
           renderMessageFooter={renderFooter}
           after={after}
+          afterKey={afterKey}
           before={before}
           pinToBottomKey={pinKey}
           empty={
             <Welcome
               firstName={user ? firstName(user.name) : null}
-              onStarter={(text) => sendText(text)}
+              onStarter={onStarter}
+              onOrderQuestion={onOrderQuestion}
               onOrders={openOrders}
+              orderContext={entry?.orderId ?? null}
             />
           }
         />
@@ -420,7 +509,7 @@ function ActionsBlock({
   enabled: boolean;
   pending: PendingAction | null;
   contentLang: Lang;
-  onAction: (action: SuggestedAction) => void;
+  onAction: (action: SuggestedAction, origin: ActivationOrigin) => void;
   onMoreOrders: () => void;
 }) {
   const t = useT(chatMessages);

@@ -26,17 +26,11 @@
 }
 
 .slaBreached {
-  flex-wrap: wrap;
   padding: 1px var(--space-2);
   border-radius: var(--radius-sm);
   background: var(--status-danger-bg);
   color: var(--status-danger-text);
   font-weight: var(--weight-medium);
-  white-space: normal;
-}
-
-.slaLabel {
-  font-size: var(--text-xs);
 }
 
 .slaNone {
@@ -55,10 +49,81 @@
   font-size: var(--text-xs);
 }
 
+/* ---------------- Vertical (Belanja / Makanan) ---------------- */
+.vertical {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 20px;
+  padding: 0 6px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-raised);
+  color: var(--color-ink);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  line-height: 1.2;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.verticalMarket > svg {
+  color: var(--color-brand);
+}
+
+.verticalFood > svg {
+  color: var(--color-accent-text);
+}
+
+.verticalCompact {
+  justify-content: center;
+  min-width: 22px;
+  padding: 0 3px;
+}
+
+/* ---------------- CSAT ---------------- */
+.csatWrap {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+}
+
+.csat {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+}
+
+.csatGood {
+  color: var(--status-success-text);
+}
+
+.csatMid {
+  color: var(--color-accent-text);
+}
+
+.csatBad {
+  color: var(--status-danger-text);
+}
+
+.csatComment {
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+  font-style: italic;
+  overflow-wrap: anywhere;
+}
+
 /* ---------------- Fields ---------------- */
+/* As many columns as the panel allows (2 in a wide panel, 1 in a narrow one): values never collide. */
 .fields {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr));
   gap: var(--space-3) var(--space-4);
   margin: 0;
 }
@@ -81,6 +146,11 @@
   margin: 2px 0 0;
   font-size: var(--text-sm);
   overflow-wrap: anywhere;
+}
+
+/* Datetimes may wrap inside a field instead of running into the next column. */
+.fieldValue time {
+  white-space: normal;
 }
 
 /* ---------------- Sections ---------------- */

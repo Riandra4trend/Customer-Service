@@ -2,8 +2,9 @@
  * CRM data layer: query keys, fetchers and query hooks (contract/crm.md section 1). Kept free of UI imports:
  * navBadge.ts (loaded eagerly by the staff shell) uses it. Mutations live in ./mutations.ts.
  */
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { apiFetch } from '../../lib/api';
+import { overviewQuery, queueQueryKey } from './queue/filters';
 import type {
   ActionBody,
   ActionResponse,
@@ -18,7 +19,7 @@ import type {
   EscalateBody,
   OrderDetail,
   PendingRefund,
-  QueueFilter,
+  QueueQuery,
   QueueResponse,
   RejectClaimBody,
   ResolveBody,
@@ -31,7 +32,8 @@ import type { ChatMessage } from '../../lib/api';
 export const crmKeys = {
   all: ['crm'] as const,
   queues: () => ['crm', 'queue'] as const,
-  queue: (filter: QueueFilter, q: string) => ['crm', 'queue', filter, q] as const,
+  /** Every queue query stays under ['crm', 'queue'] so the realtime invalidation (live.ts) reaches it. */
+  queue: (query: QueueQuery) => ['crm', 'queue', queueQueryKey(query)] as const,
   conversations: () => ['crm', 'conversation'] as const,
   conversation: (id: string) => ['crm', 'conversation', id] as const,
   audit: (caseId: string) => ['crm', 'audit', caseId] as const,
@@ -48,8 +50,8 @@ const enc = encodeURIComponent;
 // ------------------------------------------------------------------------------------------------
 // Fetchers
 // ------------------------------------------------------------------------------------------------
-export function fetchQueue(filter: QueueFilter, q: string, signal?: AbortSignal): Promise<QueueResponse> {
-  return apiFetch<QueueResponse>('/api/crm/queue', { query: { filter, q: q.trim() || undefined }, signal });
+export function fetchQueue(query: QueueQuery, signal?: AbortSignal): Promise<QueueResponse> {
+  return apiFetch<QueueResponse>('/api/crm/queue', { query: { ...query, q: query.q?.trim() || undefined }, signal });
 }
 
 export function fetchConversation(id: string, signal?: AbortSignal): Promise<ConversationDetail> {
@@ -110,20 +112,26 @@ export function postAssign(caseId: string, agentId: string): Promise<{ case: Crm
 /** Safety net next to the realtime invalidation (the bus is best-effort). */
 export const QUEUE_POLL_MS = 60_000;
 
-export function useQueueQuery(filter: QueueFilter, q: string, options: { enabled?: boolean } = {}) {
+/**
+ * One queue list. While a new search or filter loads, the previous rows stay on screen (`isPlaceholderData`)
+ * instead of a skeleton, so typing and toggling filters never blank the table.
+ */
+export function useQueueQuery(query: QueueQuery, options: { enabled?: boolean } = {}) {
   return useQuery({
-    queryKey: crmKeys.queue(filter, q),
-    queryFn: ({ signal }) => fetchQueue(filter, q, signal),
+    queryKey: crmKeys.queue(query),
+    queryFn: ({ signal }) => fetchQueue(query, signal),
     enabled: options.enabled ?? true,
     refetchInterval: QUEUE_POLL_MS,
-    // While typing a search, keep the previous rows of the same filter on screen instead of a skeleton.
-    placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[2] === filter ? previous : undefined),
+    placeholderData: keepPreviousData,
   });
 }
 
-/** filter=all without a search: global counts for tabs and the nav badge (counts follow filter + q). */
-export function useQueueOverview(options: { enabled?: boolean } = {}) {
-  return useQueueQuery('all', '', options);
+/**
+ * filter=all without search or refinements: the counts of every view, the facets of the period and the nav
+ * badge (shared query: the staff shell and the queue page read the same cache entry).
+ */
+export function useQueueOverview(options: { enabled?: boolean; days?: number } = {}) {
+  return useQueueQuery(overviewQuery(options.days), { enabled: options.enabled });
 }
 
 export function useConversationDetail(id: string | undefined) {

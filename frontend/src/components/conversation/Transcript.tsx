@@ -55,9 +55,15 @@ export interface TranscriptProps {
    * every message. Data it reads must reach it through its dependencies.
    */
   renderMessageFooter?: (message: TranscriptMessage, info: { isLatestAi: boolean }) => ReactNode;
-  /** Shown after the last message (typing indicator row, banners). Changes keep the view pinned to the bottom. */
+  /** Shown after the last message (typing indicator row, banners). Size changes keep the view pinned to the bottom. */
   after?: ReactNode;
-  /** Shown when there are no visible messages (e.g. a welcome with starter chips). */
+  /**
+   * Identity of what `after` shows (e.g. "typing|waiting"). The view re-pins when it changes; the element itself is
+   * not compared, so a parent that re-renders on a clock tick does not move the scroll. Default: whether `after`
+   * renders anything.
+   */
+  afterKey?: string | number | boolean | null;
+  /** Shown when there are no visible messages (e.g. a welcome with starter chips). It is read from the top. */
   empty?: ReactNode;
   /** Shown before the first message (e.g. "Load earlier messages"). */
   before?: ReactNode;
@@ -130,9 +136,10 @@ const TranscriptRow = memo(function TranscriptRow({
 
 /**
  * Conversation transcript shared by chat and CRM: day separators (WIB), author grouping, auto-scroll while
- * the reader is at the bottom and a "New messages" pill otherwise, and a polite live region that announces
- * newly arrived, completed messages (not every streamed delta). Hides the placeholders contract/chat.md 4.8
- * describes (see `hiddenMessageIds`).
+ * the reader is at the bottom (also when the view shrinks: soft keyboard, a taller composer, banners), a
+ * "jump to latest" button whenever the reader is away from the bottom (with the number of new messages), and a
+ * polite live region that announces newly arrived, completed messages (not every streamed delta). The empty
+ * state is shown from its top. Hides the placeholders contract/chat.md 4.8 describes (see `hiddenMessageIds`).
  */
 export function Transcript({
   messages,
@@ -147,6 +154,7 @@ export function Transcript({
   canLoadAttachments,
   renderMessageFooter,
   after,
+  afterKey,
   empty,
   before,
   pinToBottomKey,
@@ -157,6 +165,7 @@ export function Transcript({
   const { lang } = useLang();
   const now = useNow(60_000);
   const scrollerRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const liveRef = useRef<HTMLDivElement>(null);
   const atBottomRef = useRef(true);
   const [atBottom, setAtBottom] = useState(true);
@@ -205,6 +214,8 @@ export function Transcript({
 
   const last = visible[visible.length - 1];
   const contentKey = `${visible.length}|${last?.id ?? ''}|${last?.content.length ?? 0}|${last ? (streaming?.[last.id]?.length ?? 0) : 0}|${last?.state ?? ''}`;
+  const showEmpty = visible.length === 0 && !!empty;
+  const pinAfterKey = afterKey === undefined ? !!after : afterKey;
 
   const scrollToBottom = useCallback(
     (options?: { smooth?: boolean }) => {
@@ -221,11 +232,44 @@ export function Transcript({
   );
   useImperativeHandle(ref, () => ({ scrollToBottom }), [scrollToBottom]);
 
+  // The empty state (a welcome) is read from its top; the first message starts pinned to the bottom again.
+  const [emptyShown, setEmptyShown] = useState(showEmpty);
+  if (emptyShown !== showEmpty) {
+    // Render-time sync: entering or leaving the empty state resets "at the bottom".
+    setEmptyShown(showEmpty);
+    setAtBottom(true);
+  }
+  useLayoutEffect(() => {
+    const el = scrollerRef.current;
+    if (el && showEmpty) el.scrollTop = 0;
+    atBottomRef.current = true;
+  }, [showEmpty]);
+
   // Keep pinned to the bottom when the reader is there (layout effect: no visible jump).
   useLayoutEffect(() => {
     const el = scrollerRef.current;
-    if (el && atBottomRef.current) el.scrollTop = el.scrollHeight;
-  }, [contentKey, after]);
+    if (el && atBottomRef.current && !showEmpty) el.scrollTop = el.scrollHeight;
+  }, [contentKey, pinAfterKey, showEmpty]);
+
+  // Re-pin when the view or its content changes size without a new message: the soft keyboard or a growing
+  // composer shrinks the scroller, a card or photo grows the content. visualViewport covers iOS Safari, where
+  // the keyboard overlays the page instead of resizing it.
+  useEffect(() => {
+    const el = scrollerRef.current;
+    if (!el || showEmpty) return undefined;
+    const repin = () => {
+      if (atBottomRef.current) el.scrollTop = el.scrollHeight;
+    };
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(repin);
+    observer?.observe(el);
+    if (contentRef.current) observer?.observe(contentRef.current);
+    const viewport = window.visualViewport;
+    viewport?.addEventListener('resize', repin);
+    return () => {
+      observer?.disconnect();
+      viewport?.removeEventListener('resize', repin);
+    };
+  }, [showEmpty]);
 
   // An explicit request (the customer just sent a message) wins over a scrolled-up reader.
   const pinKeySeen = useRef(pinToBottomKey);
@@ -271,8 +315,8 @@ export function Transcript({
     if (bottom || wasBottom) setSeenCount(visible.length);
   }, [visible.length]);
 
-  const effectiveSeen = atBottom ? visible.length : seenCount;
-  const showJump = !atBottom && visible.length > effectiveSeen;
+  const showJump = !atBottom && !showEmpty && visible.length > 0;
+  const unseen = showJump ? Math.max(0, visible.length - seenCount) : 0;
 
   return (
     <div className={[styles.transcript, className ?? ''].join(' ')}>
@@ -285,37 +329,56 @@ export function Transcript({
         // Focusable so keyboard users can scroll the history.
         tabIndex={0}
       >
-        {before}
-        {visible.length === 0 && empty ? (
-          empty
-        ) : (
-          <ol className={styles.list}>
-            {rows.map(({ message: m, showDay, grouped }) => (
-              <TranscriptRow
-                key={m.id}
-                message={m}
-                viewer={viewer}
-                dayLabel={showDay ? formatDayLabel(m.created_at, lang, now) : null}
-                grouped={grouped}
-                streamingText={streaming?.[m.id]}
-                progressLabel={m.id === latestAiId ? progressLabel : undefined}
-                isLatestAi={m.id === latestAiId}
-                contentLang={contentLang}
-                onCitationOpen={onCitationOpen}
-                onRetry={onRetry}
-                canLoadAttachments={canLoadAttachments}
-                renderMessageFooter={renderMessageFooter}
-              />
-            ))}
-          </ol>
-        )}
-        {after ? <div className={styles.after}>{after}</div> : null}
+        <div ref={contentRef} className={styles.content}>
+          {before}
+          {showEmpty ? (
+            empty
+          ) : (
+            <ol className={styles.list}>
+              {rows.map(({ message: m, showDay, grouped }) => (
+                <TranscriptRow
+                  key={m.id}
+                  message={m}
+                  viewer={viewer}
+                  dayLabel={showDay ? formatDayLabel(m.created_at, lang, now) : null}
+                  grouped={grouped}
+                  streamingText={streaming?.[m.id]}
+                  progressLabel={m.id === latestAiId ? progressLabel : undefined}
+                  isLatestAi={m.id === latestAiId}
+                  contentLang={contentLang}
+                  onCitationOpen={onCitationOpen}
+                  onRetry={onRetry}
+                  canLoadAttachments={canLoadAttachments}
+                  renderMessageFooter={renderMessageFooter}
+                />
+              ))}
+            </ol>
+          )}
+          {after ? <div className={styles.after}>{after}</div> : null}
+        </div>
       </div>
       {showJump ? (
-        <button type="button" className={styles.jump} onClick={() => scrollToBottom({ smooth: true })} aria-label={t('transcript.jumpToLatest')}>
-          <Icon name="chevron-down" size={16} />
-          {t('transcript.newMessages')}
-        </button>
+        unseen > 0 ? (
+          <button
+            type="button"
+            className={[styles.jump, styles.jumpNew].join(' ')}
+            onClick={() => scrollToBottom({ smooth: true })}
+            aria-label={t('transcript.jumpToNew', { count: unseen })}
+          >
+            <Icon name="chevron-down" size={16} />
+            {t('transcript.newMessages', { count: unseen })}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className={styles.jump}
+            onClick={() => scrollToBottom({ smooth: true })}
+            aria-label={t('transcript.jumpToLatest')}
+            title={t('transcript.jumpToLatest')}
+          >
+            <Icon name="chevron-down" size={20} />
+          </button>
+        )
       ) : null}
       <div ref={liveRef} className="visually-hidden" aria-live="polite" aria-atomic="true" />
     </div>

@@ -4,6 +4,7 @@ import {
   actionsEnabled,
   chatReducer,
   currentAgentName,
+  feedbackTargetId,
   firstCustomerLine,
   foldHistoryMessages,
   hasConversationContent,
@@ -31,7 +32,13 @@ function conv(patch: Partial<ConversationSnapshot> = {}): ConversationSnapshot {
     created_at: '2026-09-27T09:00:00+00:00',
     last_activity_at: '2026-09-27T09:00:00+00:00',
     pending_action: null,
+    csat: null,
     case_reference: null,
+    queue_position: null,
+    eta_minutes: null,
+    cs_hours_open: null,
+    cs_opens_at: null,
+    cs_hours: '06.00-24.00 WIB',
     ...patch,
   };
 }
@@ -62,8 +69,10 @@ function ev<T extends ConversationEvent['type']>(type: T, fields: Record<string,
   return { type, conversation_id: CID, audience: 'all', ts: '2026-09-27T10:00:00+00:00', ...fields } as unknown as ConversationEvent;
 }
 
+/** A snapshot as the server sends it: last_seq is the highest seq, whatever order the messages come in. */
 function loaded(messages: ChatMessage[] = [], c: Partial<ConversationSnapshot> = {}): ChatState {
-  return chatReducer(initialChatState, { type: 'reset', conversation: conv({ last_seq: messages.at(-1)?.seq ?? 0, ...c }), messages });
+  const lastSeq = Math.max(0, ...messages.map((m) => m.seq));
+  return chatReducer(initialChatState, { type: 'reset', conversation: conv({ last_seq: lastSeq, ...c }), messages });
 }
 
 function apply(state: ChatState, ...events: ConversationEvent[]): ChatState {
@@ -99,7 +108,7 @@ describe('chatReducer: loading', () => {
     const next = chatReducer(s, {
       type: 'event',
       now: T0,
-      event: { ...ev('message', { seq: 5, message: msg('x', 5) }), conversation_id: 'cnv_other' } as ConversationEvent,
+      event: { ...ev('message', { seq: 5, message: msg('x', 5) }), conversation_id: 'cnv_other' },
     });
     expect(next).toBe(s);
   });
@@ -351,6 +360,36 @@ describe('selectors', () => {
     expect(actionsEnabled(paused, 'ai')).toBe(false);
   });
 
+  it('feedback goes on the latest completed answer only, never on a question back or a handoff', () => {
+    const q = msg('q', 1);
+    const answer = msg('a1', 2, { role: 'ai', content: 'Refund diproses 1-3 hari kerja.', reply_to_id: 'q' });
+    expect(feedbackTargetId(loaded([q, answer]), T0)).toBe('a1');
+    // Only the latest one: an older answer loses its thumbs once a newer answer arrives.
+    const q2 = msg('q2', 3);
+    const answer2 = msg('a2', 4, { role: 'ai', content: 'Voucher berlaku sampai besok.', reply_to_id: 'q2' });
+    expect(feedbackTargetId(loaded([q, answer, q2, answer2]), T0)).toBe('a2');
+    // A clarifying question (choices to pick from, or a live pending action) is not an answer.
+    const which = msg('a3', 4, {
+      role: 'ai',
+      content: 'Pesanan yang mana?',
+      suggested_actions: [{ label: 'ORD-10001', action: { type: 'select_order', order_id: 'ORD-10001' } }],
+    });
+    expect(feedbackTargetId(loaded([q, answer, q2, which]), T0)).toBeNull();
+    const photo = msg('a4', 4, { role: 'ai', content: 'Kirim foto barangnya ya.' });
+    const pending = { id: 'pa_1', type: 'awaiting_photo' as const, order_id: 'ORD-10008', expires_at: new Date(T0 + 60_000).toISOString() };
+    expect(feedbackTargetId(loaded([q, answer, q2, photo], { pending_action: pending }), T0)).toBeNull();
+    expect(feedbackTargetId(loaded([q, answer, q2, photo], { pending_action: pending }), T0 + 120_000)).toBe('a4');
+    // A handoff acknowledgement answers an escalated message; waiting or human-handled conversations get none.
+    const escalated = msg('q3', 3, { state: 'ESCALATED' });
+    const ack = msg('a5', 4, { role: 'ai', content: 'Baik, saya hubungkan ke tim CS.', reply_to_id: 'q3' });
+    expect(feedbackTargetId(loaded([q, answer, escalated, ack], { status: 'RESOLVED' }), T0)).toBeNull();
+    expect(feedbackTargetId(loaded([q, answer], { status: 'WAITING_FOR_AGENT' }), T0)).toBeNull();
+    const agent = msg('ag', 3, { role: 'agent', author_name: 'Dimas Pratama', content: 'Halo, saya bantu cek.' });
+    expect(feedbackTargetId(loaded([q, answer, agent], { status: 'RESOLVED' }), T0)).toBeNull();
+    // Still streaming, or empty: nothing to rate yet.
+    expect(feedbackTargetId(loaded([q, msg('a6', 2, { role: 'ai', content: '', state: 'COMPLETED' })]), T0)).toBeNull();
+  });
+
   it('welcome shows only for an empty conversation', () => {
     expect(hasConversationContent(loaded())).toBe(false);
     expect(hasConversationContent(loaded([msg('ai', 1, { role: 'ai', content: '', state: 'COMPLETED' })]))).toBe(false);
@@ -376,5 +415,24 @@ describe('selectors', () => {
       ['q', 'COMPLETED', 'text q'],
       ['ai', 'COMPLETED', 'Halo'],
     ]);
+  });
+});
+
+describe('chatReducer: queue info and CSAT (api-core handoff)', () => {
+  it('keeps queue position, wait and hours from handoff and queue.updated, and clears them on return to the AI', () => {
+    let s = apply(
+      loaded([msg('m1', 1)]),
+      ev('handoff', { seq: 2, status: 'waiting_for_agent', case_reference: 'CS-ABC123', queue_position: 3, eta_minutes: 12, cs_hours_open: true, cs_opens_at: null, cs_hours: '06.00-24.00 WIB' }),
+    );
+    expect(s.conversation).toMatchObject({ case_reference: 'CS-ABC123', queue_position: 3, eta_minutes: 12, cs_hours_open: true });
+    s = apply(s, ev('queue.updated', { seq: 3, queue_position: 1, eta_minutes: 4, cs_hours_open: true, cs_opens_at: null, cs_hours: '06.00-24.00 WIB', case_reference: 'CS-ABC123' }));
+    expect(s.conversation).toMatchObject({ queue_position: 1, eta_minutes: 4 });
+    s = apply(s, ev('handoff', { seq: 4, status: 'returned_to_ai', by: 'customer', case_reference: 'CS-ABC123' }));
+    expect(s.conversation).toMatchObject({ case_reference: null, queue_position: null, eta_minutes: null });
+  });
+
+  it('stores the rating from conversation.csat', () => {
+    const s = apply(loaded([msg('m1', 1)], { status: 'RESOLVED' }), ev('conversation.csat', { seq: 2, csat: { score: 4, comment: 'Cepat', at: '2026-09-27T10:05:00+00:00' } }));
+    expect(s.conversation?.csat).toEqual({ score: 4, comment: 'Cepat', at: '2026-09-27T10:05:00+00:00' });
   });
 });

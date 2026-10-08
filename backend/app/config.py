@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import sys
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -10,6 +12,17 @@ from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
+
+
+def user_cache_dir() -> Path:
+    """Stable per-user cache root (outside the checkout, so every copy of the backend shares downloads)."""
+    if sys.platform == "win32":
+        base = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
+    elif sys.platform == "darwin":
+        base = str(Path.home() / "Library" / "Caches")
+    else:
+        base = os.environ.get("XDG_CACHE_HOME") or str(Path.home() / ".cache")
+    return Path(base) / "cs-platform"
 
 
 class Settings(BaseSettings):
@@ -37,18 +50,29 @@ class Settings(BaseSettings):
     # --- LLM ------------------------------------------------------------------------------
     llm_provider: Literal["gemini", "local"] = "gemini"
     gemini_api_key: SecretStr | None = None
-    gemini_model: str = "gemini-2.5-flash"
-    gemini_fast_model: str | None = None  # optional cheaper model for classification/summaries
+    gemini_model: str = "gemini-3.6-flash"
+    gemini_fast_model: str | None = None  # model for classification/summaries/assist; defaults to gemini_model
     gemini_embedding_model: str = "gemini-embedding-001"
-    gemini_thinking_budget: int | None = None  # e.g. 0 disables thinking on Flash models (lower latency)
-    gemini_timeout_seconds: float = 30.0
-    gemini_max_retries: int = 2
+    # Thinking eats the output budget and adds seconds per call. Gemini 3.x takes a level (minimal|low|medium|
+    # high; a level the model rejects falls back to "low", then to the model default); Gemini 2.5 takes a token
+    # budget — when unset it is derived from the level (low = 512; 0 disables thinking on Flash models).
+    gemini_thinking_level: str | None = "low"
+    gemini_thinking_budget: int | None = None
+    gemini_timeout_seconds: float = 20.0  # per call: replies and the tool-calling loop
+    gemini_fast_timeout_seconds: float = 12.0  # per call: understanding, JSON, summaries, assist
+    gemini_max_retries: int = 1  # one quick retry on 429/5xx, then the deterministic fallback
+    gemini_validate_on_startup: bool = True  # models.get once at startup; the result shows in /ready
     # USD per 1M tokens; set to your contract price. Used only for cost estimation dashboards.
     gemini_price_input_per_mtok: float = 0.30
     gemini_price_output_per_mtok: float = 2.50
 
-    embedding_provider: Literal["gemini", "local"] | None = None  # defaults to llm provider
-    embedding_dim: int = 768
+    # fastembed (free, local, multilingual) | gemini (needs a key, free tier is rate limited) | local (hash, tests).
+    # Unset: fastembed when the package imports and the model loads, else local (APP_ENV=test: always local).
+    embedding_provider: Literal["fastembed", "gemini", "local"] | None = None
+    embedding_dim: int = 768  # hash and Gemini vectors; fastembed vectors use the model's own size
+    fastembed_model: str = "intfloat/multilingual-e5-base"
+    fastembed_cache_dir: Path | None = None  # default: <user cache>/cs-platform/models (shared by every checkout)
+    fastembed_threads: int | None = None  # ONNX intra-op threads (None = all cores)
     ocr_provider: Literal["gemini", "tesseract", "none"] | None = None  # defaults sensibly
 
     # --- RAG --------------------------------------------------------------------------------
@@ -65,9 +89,19 @@ class Settings(BaseSettings):
     agent_summary_trigger_messages: int = 16
     agent_max_tool_iterations: int = 4
     agent_turn_timeout_seconds: float = 90.0
-    ai_auto_refund_limit: int = 75_000  # IDR; policy may lower this, never raise it
-    agent_refund_limit: int = 250_000
-    supervisor_refund_limit: int = 5_000_000
+    # Safety net for the message processor: customer messages still RECEIVED after this long are re-kicked.
+    agent_sweep_interval_seconds: float = 5.0
+    agent_stale_message_seconds: float = 10.0
+    ai_auto_refund_limit: int = 150_000  # IDR; the refund policy may lower this, never raise it
+    agent_refund_limit: int = 500_000  # IDR an agent may refund without a supervisor's approval
+    supervisor_refund_limit: int = 10_000_000
+    # Human agents' working hours (WIB, UTC+7); the AI assistant answers 24/7.
+    cs_hours_start: int = 6
+    cs_hours_end: int = 24
+
+    # --- Demo -------------------------------------------------------------------------------
+    demo_simulation: bool = True  # advance orders created through checkout (PAID → … → DELIVERED)
+    demo_simulation_speed: float = 1.0  # 2.0 = twice as fast
 
     # --- Storage / uploads ------------------------------------------------------------------
     storage_dir: Path = BACKEND_DIR / "storage"
@@ -106,10 +140,23 @@ class Settings(BaseSettings):
 
     @property
     def effective_embedding_provider(self) -> str:
-        chosen = self.embedding_provider or self.effective_llm_provider
+        """The configured embedder; unset means fastembed (the factory falls back to local if it can't load)."""
+        chosen = self.embedding_provider or ("local" if self.app_env == "test" else "fastembed")
         if chosen == "gemini" and not self.gemini_api_key:
             return "local"
         return chosen
+
+    @property
+    def effective_fastembed_cache_dir(self) -> Path:
+        if self.fastembed_cache_dir is not None:
+            return self.fastembed_cache_dir
+        if os.environ.get("FASTEMBED_CACHE_PATH"):
+            return Path(os.environ["FASTEMBED_CACHE_PATH"])
+        return user_cache_dir() / "models"
+
+    @property
+    def gemini_fast_model_name(self) -> str:
+        return self.gemini_fast_model or self.gemini_model
 
     @property
     def effective_ocr_provider(self) -> str:

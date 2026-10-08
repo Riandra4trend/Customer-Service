@@ -3,7 +3,7 @@ import { useAuth } from '../../../lib/auth';
 import { formatNumber, formatTime } from '../../../lib/format';
 import { useLang, useT } from '../../../lib/i18n';
 import { Badge, Button, ErrorState, Icon, LinkButton, PageHeader, Panel, Skeleton } from '../../../ui';
-import { useSystemInfo } from '../api';
+import { useReadiness, useSystemInfo } from '../api';
 import { OpsNav } from '../components/OpsNav';
 import { opsMessages } from '../i18n';
 import { labelFor } from '../labels';
@@ -19,6 +19,18 @@ export function systemNotes(info: SystemInfo): ('noteDeterministic' | 'noteHashE
   if (info.database === 'sqlite' || info.event_bus === 'memory') notes.push('noteSingleInstance');
   return notes;
 }
+
+/** `llm_status` of GET /ready as a label key and a badge tone; errors carry their message. */
+export function llmStatusView(status: string | null | undefined): { key: 'ok' | 'unverified' | 'local' | 'error' | 'unknown'; detail: string | null } {
+  if (!status) return { key: 'unknown', detail: null };
+  if (status.startsWith('error')) return { key: 'error', detail: status.replace(/^error:?\s*/, '') || null };
+  if (status === 'ok' || status === 'available') return { key: 'ok', detail: null };
+  if (status === 'unverified' || status === 'local') return { key: status, detail: null };
+  return { key: 'unknown', detail: status };
+}
+
+const LLM_STATUS_TONE = { ok: 'success', unverified: 'attention', local: 'neutral', error: 'danger', unknown: 'neutral' } as const;
+const LLM_STATUS_ICON = { ok: 'check', unverified: 'clock', local: 'info', error: 'warning', unknown: 'info' } as const;
 
 function Row({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
   return (
@@ -38,7 +50,9 @@ export function SystemPage() {
   const { lang } = useLang();
   const { can } = useAuth();
   const query = useSystemInfo();
+  const ready = useReadiness();
   const info = query.data;
+  const llmStatus = ready.data ? llmStatusView(ready.data.llm_status) : null;
 
   return (
     <>
@@ -49,7 +63,15 @@ export function SystemPage() {
         actions={
           <div className={styles.actions}>
             {info ? <span className={styles.fetched}>{t('system.fetchedAt', { time: formatTime(query.dataUpdatedAt, lang, { withZone: true }) })}</span> : null}
-            <Button variant="secondary" icon="refresh" onClick={() => void query.refetch()} loading={query.isFetching}>
+            <Button
+              variant="secondary"
+              icon="refresh"
+              onClick={() => {
+                void query.refetch();
+                void ready.refetch();
+              }}
+              loading={query.isFetching}
+            >
               {t('system.refresh')}
             </Button>
           </div>
@@ -83,6 +105,13 @@ export function SystemPage() {
                     {info.llm.available ? t('system.yes') : t('system.no')}
                   </Badge>
                 </Row>
+                {llmStatus ? (
+                  <Row label={t('system.llmStatus')} hint={llmStatus.detail ?? t('system.llmStatusHint')}>
+                    <Badge tone={LLM_STATUS_TONE[llmStatus.key]} icon={LLM_STATUS_ICON[llmStatus.key]}>
+                      {t(`system.llmStatus.${llmStatus.key}`)}
+                    </Badge>
+                  </Row>
+                ) : null}
                 <Row label={t('system.embeddings')}>
                   <span className="mono">{info.embeddings}</span>
                 </Row>

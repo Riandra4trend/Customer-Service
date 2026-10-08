@@ -88,16 +88,16 @@
   background: var(--color-ink-muted);
 }
 
-.dot_live {
+.dotLive {
   background: var(--status-success-text);
 }
 
-.dot_pending {
+.dotPending {
   background: transparent;
   box-shadow: inset 0 0 0 1.5px var(--color-ink-muted);
 }
 
-.dot_down {
+.dotDown {
   background: var(--status-danger-text);
 }
 

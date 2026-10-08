@@ -50,7 +50,7 @@ async def maybe_compress_summary(conversation_id: str) -> None:
         text = conv.summary
     try:
         resp = await llm.generate(system=SUMMARY_SYSTEM, messages=[ChatMessage(role="user", text=text)],
-                                  purpose="summarize", fast=True, max_output_tokens=300, temperature=0.0)
+                                  purpose="summarize", fast=True, max_output_tokens=1024, temperature=0.0)
         compressed = resp.text.strip()
     except LLMError as exc:
         log.info("summary compression skipped: %s", exc)

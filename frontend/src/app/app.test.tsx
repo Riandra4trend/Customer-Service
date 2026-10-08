@@ -2,7 +2,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import type { Role } from '../lib/api/types';
 import { AuthProvider } from '../lib/auth/AuthProvider';
 import { sessionStore } from '../lib/auth/session';
@@ -31,11 +31,54 @@ function renderApp(path: string, lang: 'id' | 'en' = 'en') {
   return router;
 }
 
+// Routes load their feature lazily. The first import of a feature transforms a hundred-odd modules in jsdom
+// (2-3 s cold, longer than findBy's 1 s), so load them once up front: tests then wait for rendering only.
+beforeAll(async () => {
+  await Promise.all([
+    import('../features/chat'),
+    import('../features/home'),
+    import('../features/orders'),
+    import('../features/claims'),
+    import('../features/account'),
+    import('../features/commerce'),
+    import('../features/crm'),
+    import('../features/cms'),
+    import('../features/ops'),
+  ]);
+}, 60_000);
+
+// GET /api/auth/demo-accounts: staff first, then every customer in the database, each with an English (`note`)
+// and an Indonesian (`note_id`) note from the seed.
 const demoAccounts = {
   password: 'Demo123!',
   accounts: [
-    { email: 'agent@cs.local', name: 'Dimas Pratama', role: 'CUSTOMER_SERVICE_AGENT', note: 'CRM agent' },
-    { email: 'budi@example.com', name: 'Budi Santoso', role: 'CUSTOMER', note: 'Customer: status, wrong item' },
+    {
+      email: 'agent@cs.local',
+      name: 'Dimas Pratama',
+      role: 'CUSTOMER_SERVICE_AGENT',
+      customer_id: null,
+      group: 'staff',
+      note: 'CRM agent: take over chats, refunds up to Rp500.000',
+      note_id: 'Agen CRM: ambil alih chat, refund s.d. Rp500.000',
+    },
+    {
+      email: 'budi@example.com',
+      name: 'Budi Santoso',
+      role: 'CUSTOMER',
+      customer_id: 'CUS-1001',
+      group: 'customer',
+      note: 'Showcase for Shopping and Food: track a parcel or a driver',
+      note_id: 'Pembeli utama Belanja dan Makanan: lacak paket atau driver',
+    },
+    {
+      email: 'kevin@example.com',
+      name: 'Kevin Tan',
+      role: 'CUSTOMER',
+      customer_id: 'CUS-2004',
+      group: 'customer',
+      note: 'English: missing item refund, voucher quota used up',
+      note_id: 'Bahasa Inggris: refund barang kurang, kuota voucher habis',
+    },
   ],
 };
 
@@ -89,8 +132,25 @@ describe('routing and guards', () => {
 
     signInAs('CUSTOMER');
     renderApp('/');
+    // Customers land on Beranda (home): a greeting h1, tab title "Home".
+    expect(await screen.findByRole('heading', { level: 1, name: /Budi/ })).toBeInTheDocument();
+    await waitFor(() => expect(document.title).toBe('Home - Customer Service Platform'));
+    cleanup();
+
+    renderApp('/help');
     expect(await screen.findByRole('heading', { level: 1, name: 'Help chat' })).toBeInTheDocument();
     await waitFor(() => expect(document.title).toBe('Help chat - Customer Service Platform'));
+  });
+
+  it('gives customers the super-app navigation on the commerce pages (Shop current on a product page)', async () => {
+    signInAs('CUSTOMER');
+    renderApp('/shop/product/PRD-10102');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Product details' })).toBeInTheDocument();
+    const nav = screen.getAllByRole('navigation', { name: 'Main navigation' })[0];
+    for (const name of ['Home', 'Shop', 'Food', 'Cart', 'Orders', 'Complaints', 'Help', 'Account']) {
+      expect(within(nav).getByRole('link', { name: new RegExp(`^${name}`) })).toBeInTheDocument();
+    }
+    expect(within(nav).getByRole('link', { name: /^Shop/ })).toHaveAttribute('aria-current', 'page');
   });
 
   it('post-login target honours an allowed next only', () => {
@@ -99,6 +159,80 @@ describe('routing and guards', () => {
     expect(postLoginPath(agent, '/ops')).toBe('/crm');
     expect(postLoginPath(agent, '//evil')).toBe('/crm');
     expect(postLoginPath(makeUser('CUSTOMER'), null)).toBe('/');
+  });
+});
+
+describe('knowledge base (CMS) routes', () => {
+  const documents = {
+    documents: [
+      {
+        id: 'doc_refund',
+        slug: 'refund-policy',
+        title: 'Kebijakan Pengembalian Barang dan Dana',
+        doc_type: 'POLICY',
+        audience: 'PUBLIC',
+        status: 'ACTIVE',
+        requires_approval: true,
+        tags: ['refund'],
+        source_url: null,
+        category: { slug: 'refund', name: 'Refund' },
+        version_count: 2,
+        pending_review: 0,
+        published_version: null,
+        latest_version: null,
+        updated_at: '2026-10-06T08:00:00+00:00',
+      },
+    ],
+  };
+  const ruleSet = (patch: Record<string, unknown>) => ({
+    id: 'prs_1',
+    policy_key: 'refund',
+    version_label: '3.1',
+    status: 'ACTIVE',
+    rules: {},
+    linked_document_slug: 'refund-policy',
+    created_by: 'seed',
+    approved_by: 'seed',
+    effective_from: '2026-08-01T00:00:00+00:00',
+    created_at: '2026-08-01T00:00:00+00:00',
+    ...patch,
+  });
+  const policies = {
+    policies: [ruleSet({}), ruleSet({ id: 'prs_2', version_label: '3.2', status: 'DRAFT', rules: { photo_required_above: 75000 }, created_by: 'usr_supervisor', approved_by: null })],
+  };
+  function cmsApi() {
+    return mockFetch((url) => {
+      if (url.pathname === '/api/cms/documents') return jsonResponse(documents);
+      if (url.pathname === '/api/cms/categories') return jsonResponse({ categories: [] });
+      if (url.pathname === '/api/cms/policies') return jsonResponse(policies);
+      return undefined;
+    });
+  }
+
+  it('renders the library inside the section navigation, and every section is a page', async () => {
+    cmsApi();
+    signInAs('KNOWLEDGE_MANAGER');
+    const router = renderApp('/cms');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Knowledge documents' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Kebijakan Pengembalian Barang dan Dana' })).toHaveAttribute('href', '/cms/d/doc_refund');
+    const sections = screen.getByRole('navigation', { name: 'Knowledge base sections' });
+    for (const name of ['Documents', 'Review', 'Processing', 'Search test', 'Policy rules', 'Categories']) {
+      expect(within(sections).getByRole('link', { name })).toBeInTheDocument();
+    }
+    await userEvent.click(within(sections).getByRole('link', { name: 'Policy rules' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Policy rules' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/cms/policies');
+    for (const name of ['Refund', 'Cancellation', 'Double payment']) {
+      expect(screen.getByRole('heading', { level: 2, name })).toBeInTheDocument();
+    }
+  });
+
+  it('never lets a supervisor activate a rule set they created (four-eyes)', async () => {
+    cmsApi();
+    signInAs('SUPERVISOR');
+    renderApp('/cms/policies');
+    expect(await screen.findByRole('button', { name: 'Activate' })).toBeDisabled();
+    expect(screen.getByText('You created this set, so someone else has to activate it.')).toBeInTheDocument();
   });
 });
 
@@ -128,18 +262,43 @@ describe('LoginPage', () => {
     // The whole card is the accessible name: prefix, name, role, email and note.
     const demoButton = await screen.findByRole('button', { name: /^Fill in the form with\s*Dimas Pratama/ });
     expect(demoButton).toHaveAccessibleName(expect.stringContaining('agent@cs.local'));
+    expect(demoButton).toHaveAccessibleName(expect.stringContaining('CRM agent: take over chats'));
+
+    // Staff and customers are listed apart, every account from the endpoint (no client-side list).
+    const staff = screen.getByRole('region', { name: /^Staff/ });
+    const customers = screen.getByRole('region', { name: /^Customers \(2\)/ });
+    expect(within(staff).getAllByRole('button')).toHaveLength(1);
+    expect(within(customers).getAllByRole('button')).toHaveLength(2);
+    expect(screen.queryByText('Customers from the sample data pack')).not.toBeInTheDocument();
+    // Customer notes in the UI language; an English-speaking customer gets a badge instead of the prefix.
+    expect(within(customers).getByText('Showcase for Shopping and Food: track a parcel or a driver')).toBeInTheDocument();
+    const kevin = within(customers).getByRole('button', { name: /Kevin Tan/ });
+    expect(within(kevin).getByText('Missing item refund, voucher quota used up')).toBeInTheDocument();
+    expect(within(kevin).getByText('English')).toBeInTheDocument();
+    expect(within(kevin).getByText('CUS-2004')).toBeInTheDocument();
+
+    // One click fills the form for a customer as for staff; nothing is submitted.
+    await userEvent.click(kevin);
+    expect(screen.getByLabelText('Email')).toHaveValue('kevin@example.com');
+    expect(screen.getByLabelText('Password')).toHaveValue('Demo123!');
+    expect(kevin).toHaveAttribute('aria-pressed', 'true');
     await userEvent.click(demoButton);
     expect(screen.getByLabelText('Email')).toHaveValue('agent@cs.local');
-    expect(screen.getByLabelText('Password')).toHaveValue('Demo123!');
+    expect(demoButton).toHaveAttribute('aria-pressed', 'true');
     expect(fetchSpy.mock.calls.some(([u]) => String(u).includes('/api/auth/login'))).toBe(false);
-    expect(screen.getByText('Customers')).toBeInTheDocument();
-    expect(screen.getByText('Customers from the sample data pack')).toBeInTheDocument();
-    // Sample-pack notes are UI text in the current language.
-    expect(screen.getByText('Brand-new account with no orders: new-user voucher, FAQ, account security')).toBeInTheDocument();
     expect(document.title).toBe('Sign in - Customer Service Platform');
 
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/crm'));
+  });
+
+  it('shows the demo account notes in Indonesian when the UI is Indonesian', async () => {
+    loginRoutes('CUSTOMER');
+    renderApp('/login', 'id');
+    const customers = await screen.findByRole('region', { name: /^Pelanggan \(2\)/ });
+    expect(within(customers).getByText('Pembeli utama Belanja dan Makanan: lacak paket atau driver')).toBeInTheDocument();
+    expect(within(customers).getByText('Refund barang kurang, kuota voucher habis')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: /^Staf/ })).toHaveTextContent('Agen CRM: ambil alih chat, refund s.d. Rp500.000');
   });
 
   it('shows one generic message on 401 and clears the password', async () => {

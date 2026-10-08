@@ -1,0 +1,545 @@
+/* Both checkouts: content column + sticky summary on wide screens; one column + a pinned total bar on phones. */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.page > header {
+  margin-bottom: 0;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  align-items: start;
+  gap: var(--space-5);
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.aside {
+  position: sticky;
+  top: var(--space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.muted {
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+}
+
+/* ---------------- Cards ---------------- */
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+}
+
+.cardHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 32px;
+}
+
+.cardTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.cardTitle svg {
+  flex-shrink: 0;
+  color: var(--color-brand);
+}
+
+/* ---------------- Address ---------------- */
+.address {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.addressWho {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.addressTag,
+.addressTagCustom {
+  padding: 0 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: var(--weight-semibold);
+  line-height: 1.6;
+}
+
+.addressTag {
+  background: var(--color-brand-subtle);
+  color: var(--color-brand);
+}
+
+.addressTagCustom {
+  background: var(--status-attention-bg);
+  color: var(--status-attention-text);
+}
+
+.addressText {
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+}
+
+/* ---------------- Store / restaurant groups ---------------- */
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.groupHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.groupLabel {
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.itemText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.itemName {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-tight);
+}
+
+.itemSub {
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+}
+
+.itemNote {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+  font-style: italic;
+}
+
+.itemPrice {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  text-align: right;
+}
+
+.itemControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.shipping {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 56px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-sunken);
+  color: var(--color-ink);
+  text-align: left;
+}
+
+.shipping:hover:not(:disabled) {
+  border-color: var(--color-brand);
+}
+
+.shipping:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-offset);
+}
+
+.shipping svg {
+  flex-shrink: 0;
+  color: var(--color-brand);
+}
+
+.shippingText {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-sm);
+}
+
+.shippingName {
+  font-weight: var(--weight-semibold);
+}
+
+.shippingFee {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+.groupTotals {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: var(--space-2);
+  border-top: 1px dashed var(--color-border);
+  font-size: var(--text-sm);
+}
+
+.groupTotalRow {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.groupTotalRow dd {
+  font-family: var(--font-mono);
+}
+
+.saving {
+  color: var(--status-success-text);
+}
+
+/* ---------------- Payment ---------------- */
+.payment {
+  min-width: 0;
+}
+
+.methodLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: var(--weight-medium);
+}
+
+.methodLabel svg {
+  color: var(--color-brand);
+}
+
+.secure {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+}
+
+/* ---------------- Summary ---------------- */
+.summary {
+  gap: var(--space-3);
+}
+
+.summaryRows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.summaryRow {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.summaryRow dt {
+  color: var(--color-ink-muted);
+}
+
+.summaryRow dd {
+  margin: 0;
+  white-space: nowrap;
+}
+
+.summarySaving dd {
+  color: var(--status-success-text);
+}
+
+.summaryTotal {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.summaryTotal dt {
+  color: var(--color-ink);
+}
+
+.summaryTotal dd {
+  color: var(--color-brand);
+  font-size: var(--text-lg);
+}
+
+.savings {
+  align-self: flex-start;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--status-success-bg);
+  color: var(--status-success-text);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+}
+
+.recalc {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+}
+
+.summaryButton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.why {
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+  text-align: center;
+}
+
+.ordersNote {
+  display: flex;
+  gap: var(--space-2);
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+}
+
+/* ---------------- Problems ---------------- */
+.problem {
+  display: flex;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-danger);
+  border-radius: var(--radius-md);
+  background: var(--status-danger-bg);
+  font-size: var(--text-sm);
+}
+
+.problemIcon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--status-danger-text);
+}
+
+.problemText {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.problemTitle {
+  color: var(--status-danger-text);
+  font-weight: var(--weight-semibold);
+}
+
+.problemActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+/* ---------------- Place bar (phones / narrow) ---------------- */
+.placeBar {
+  display: none;
+}
+
+.restaurantHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.restaurantTile {
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+}
+
+.restaurantText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.restaurantName {
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.eta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+}
+
+.eta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.addMore {
+  align-self: flex-start;
+}
+
+@media (max-width: 899px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .aside {
+    position: static;
+  }
+
+  .summaryButton {
+    display: none;
+  }
+
+  .placeBar {
+    position: sticky;
+    bottom: 0;
+    z-index: var(--z-sticky);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    margin: 0 calc(-1 * var(--space-2));
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface-raised);
+    box-shadow: var(--shadow-popover);
+  }
+
+  .placeTotal {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .placeLabel {
+    color: var(--color-ink-muted);
+    font-size: var(--text-xs);
+  }
+
+  .placeAmount {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--color-brand);
+    font-family: var(--font-mono);
+    font-size: var(--text-lg);
+    font-weight: var(--weight-semibold);
+  }
+}
+
+@media (max-width: 767px) {
+  .placeBar {
+    bottom: calc(var(--bottom-nav-height, 64px) + env(safe-area-inset-bottom) + var(--space-2));
+  }
+
+  .card {
+    padding: var(--space-3);
+  }
+}
+
+.storeLink {
+  min-width: 0;
+  color: var(--color-ink);
+  text-decoration: none;
+}
+
+.storeLink:hover {
+  color: var(--color-brand);
+  text-decoration: none;
+}
+
+.shippingOption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  width: 100%;
+}
+
+.itemTile {
+  flex-shrink: 0;
+  width: 56px;
+  height: 56px;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}

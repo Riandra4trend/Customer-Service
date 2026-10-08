@@ -46,10 +46,13 @@ export function priorityTone(priority: Priority): StatusTone {
   return 'neutral';
 }
 
+/** Order statuses (and timeline event codes): unpaid needs the customer's attention, arrived/done is success. */
 export function orderStatusTone(status: string): StatusTone {
-  if (status === 'DELIVERED') return 'success';
+  if (status === 'AWAITING_PAYMENT') return 'attention';
+  if (status === 'DELIVERED' || status === 'COMPLETED') return 'success';
   if (status === 'CANCELLED') return 'neutral';
   if (status === 'REFUND_ISSUED') return 'success';
+  if (status === 'DELIVERY_FAILED') return 'danger';
   return 'brand';
 }
 

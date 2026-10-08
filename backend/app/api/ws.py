@@ -10,6 +10,9 @@ Reliability:
 * ``message.send`` is idempotent on ``client_message_id``: resending after a reconnect is acknowledged as a
   duplicate and never re-processed (so a refund request can't run twice).
 * Server heartbeats; idle connections are closed. AI processing is independent of the socket.
+* Customers also receive ``order.updated`` (``{order_id, status, vertical, simulated, source, ts}``, no seq)
+  when one of their orders changes (checkout, payment, cancellation, demo simulator); staff may subscribe to the
+  ``orders`` topic (order:read) for the same events with ``customer_id``.
 """
 
 from __future__ import annotations
@@ -33,6 +36,7 @@ from app.db.session import session_scope
 from app.realtime.bus import Subscription, bus
 from app.services import conversations as convs
 from app.services.chat import conversation_snapshot, ensure_conversation, submit_customer_message
+from app.services.shop import ORDERS_TOPIC, customer_topic
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -73,7 +77,7 @@ async def _authenticate(ws: WebSocket) -> Principal | None:
         if frame.get("type") != "auth" or not isinstance(frame.get("token"), str):
             raise AuthError("first frame must be auth")
         return decode_access_token(frame["token"])
-    except (TimeoutError, asyncio.TimeoutError, json.JSONDecodeError, AuthError, WebSocketDisconnect, KeyError):
+    except (TimeoutError, json.JSONDecodeError, AuthError, WebSocketDisconnect, KeyError):
         with contextlib.suppress(Exception):
             await ws.send_text(json.dumps({"type": "auth.error", "message": "Authentication failed"}))
             await ws.close(code=4401)
@@ -107,7 +111,8 @@ async def _read_frame(ws: WebSocket) -> dict[str, Any] | None:
 # Customer gateway
 # ================================================================================================
 class CustomerState:
-    def __init__(self) -> None:
+    def __init__(self, customer_id: str = "") -> None:
+        self.customer_topic = customer_topic(customer_id) if customer_id else None
         self.conversation_id: str | None = None
         self.last_seq = 0
         self.lock = asyncio.Lock()
@@ -126,6 +131,9 @@ async def _replay(conn: Conn, state: CustomerState, *, staff: bool = False) -> N
 
 async def _customer_writer(conn: Conn, sub: Subscription, state: CustomerState) -> None:
     async for topic, event in sub:
+        if topic == state.customer_topic:  # order.updated for this buyer's orders (ephemeral, no seq)
+            await conn.send(event)
+            continue
         if event.get("audience") == "staff" or topic != f"conversation:{state.conversation_id}":
             continue
         seq = event.get("seq")
@@ -135,7 +143,7 @@ async def _customer_writer(conn: Conn, sub: Subscription, state: CustomerState) 
                 await _replay(conn, state)
                 continue
             if seq is None:  # ephemeral: deltas, typing, tool.started
-                await conn.send(event)
+                await conn.send(convs.public_event(event))
                 continue
             if seq <= state.last_seq:
                 continue
@@ -143,7 +151,7 @@ async def _customer_writer(conn: Conn, sub: Subscription, state: CustomerState) 
                 await _replay(conn, state)
                 continue
             state.last_seq = seq
-            await conn.send(event)
+            await conn.send(convs.public_event(event))
 
 
 async def _customer_join(conn: Conn, sub: Subscription, state: CustomerState, principal: Principal,
@@ -184,8 +192,8 @@ async def customer_ws(ws: WebSocket) -> None:
         await ws.close(code=4403)
         return
     conn = Conn(ws, "customer")
-    state = CustomerState()
-    sub = bus.subscribe()
+    state = CustomerState(principal.customer_id or "")
+    sub = bus.subscribe(*([state.customer_topic] if state.customer_topic else []))
     metrics.WS_CONNECTIONS.labels("customer").inc()
     await conn.send({"type": "auth.ok", "user": {"id": principal.user_id, "name": principal.name,
                                                  "customer_id": principal.customer_id}})
@@ -260,6 +268,8 @@ def _topic_permission(topic: str) -> Perm | None:
         return Perm.KNOWLEDGE_READ
     if topic == "ops":
         return Perm.METRICS_READ
+    if topic == ORDERS_TOPIC:
+        return Perm.ORDER_READ
     return None
 
 

@@ -153,7 +153,8 @@ export function CreatePolicyDialog({ policies, open, onClose }: { policies: read
     if (key !== 'refund' || rule !== 'auto_approve_max_amount') return undefined;
     const n = parseWhole(form.numbers[rule] ?? '');
     if (n === null) return undefined;
-    return t('rule.aiLimit', { amount: `Rp${new Intl.NumberFormat('id-ID').format(Math.min(n, AI_AUTO_REFUND_LIMIT))}` });
+    const rupiah = (value: number) => `Rp${new Intl.NumberFormat('id-ID').format(value)}`;
+    return t('rule.aiLimit', { amount: rupiah(Math.min(n, AI_AUTO_REFUND_LIMIT)), cap: rupiah(AI_AUTO_REFUND_LIMIT) });
   };
 
   const formFields = ruleKeys(key).map((rule) => {
@@ -202,7 +203,8 @@ export function CreatePolicyDialog({ policies, open, onClose }: { policies: read
         </fieldset>
       );
     }
-    const unit = kind === 'money' ? t('rule.unitRupiah') : kind === 'minutes' ? t('rule.unitMinutes') : undefined;
+    const unit =
+      kind === 'money' ? t('rule.unitRupiah') : kind === 'minutes' ? t('rule.unitMinutes') : kind === 'hours' ? t('rule.unitHours') : undefined;
     const hint = kind === 'money' ? moneyHint(rule) : undefined;
     return (
       <div key={rule}>

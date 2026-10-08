@@ -37,13 +37,21 @@ export type LiveState =
   | { kind: 'history' }
   | { kind: 'windowClosed' };
 
+/**
+ * The page clock (`useNow`) ticks every 30-60 s while "publish now" stamps the server's current time, so a start
+ * or end within this margin after `now` counts as reached: a version published a moment ago is live, not
+ * "akan aktif" with the old version still shown as serving (the same one-minute margin as `publishPlan`).
+ */
+const CLOCK_MARGIN_MS = 60_000;
+
 export function liveState(v: DocumentVersion, now: number): LiveState | null {
   const from = timeOf(v.effective_from);
   const until = timeOf(v.effective_until);
-  const active = isLiveLifecycle(v) && (from === null || from <= now) && (until === null || now < until);
+  const reached = (t: number) => t <= now + CLOCK_MARGIN_MS;
+  const active = isLiveLifecycle(v) && (from === null || reached(from)) && (until === null || !reached(until));
   if (v.lifecycle_status === 'PUBLISHED') {
     if (active) return { kind: 'live' };
-    if (from !== null && from > now && v.effective_from) return { kind: 'scheduled', from: v.effective_from };
+    if (from !== null && !reached(from) && v.effective_from) return { kind: 'scheduled', from: v.effective_from };
     return { kind: 'expired' };
   }
   if (v.lifecycle_status === 'SUPERSEDED') {

@@ -267,9 +267,10 @@ def main() -> None:
     only = {n.strip() for n in args.only.split(",")} if args.only else None
     ok = build_markdown_docs(only)
     if only is None or only & set(DATA_DOCS):
+        # playbook + data sheets (Indonesian); every page is checked for a text layer
         from sample_data_sheets import build_data_docs
 
-        build_data_docs(SAMPLE_DIR / "data", only)
+        ok = build_data_docs(SAMPLE_DIR / "data", only) and ok
     if not ok:
         raise SystemExit(1)
 

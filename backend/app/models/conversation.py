@@ -57,6 +57,10 @@ class Conversation(Base, TimestampMixin):
     lease_until: Mapped[datetime | None] = mapped_column(nullable=True)
     pending_action: Mapped[dict[str, Any] | None] = mapped_column(nullable=True)
     resolved_at: Mapped[datetime | None] = mapped_column(nullable=True)
+    # Customer satisfaction, given after the conversation is resolved/closed (1..5; a later rating overwrites).
+    csat_score: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    csat_comment: Mapped[str | None] = mapped_column(Text, nullable=True)
+    csat_at: Mapped[datetime | None] = mapped_column(nullable=True)
 
 
 class Message(Base):

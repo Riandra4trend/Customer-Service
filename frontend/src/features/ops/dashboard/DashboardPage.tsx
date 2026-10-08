@@ -12,7 +12,18 @@ import { opsMessages } from '../i18n';
 import { WINDOW_HOURS, type OpsMetrics, type WindowHours } from '../types';
 import { DEFAULT_WINDOW, parseWindowParam, rebuildSeries } from './metricsModel';
 import { NowStrip } from './NowStrip';
-import { AiPanel, AssistPanel, CasesPanel, ConversationsPanel, IntentsPanel, OutcomesPanel, RagPanel, RefundsPanel } from './Panels';
+import {
+  AiPanel,
+  AssistPanel,
+  CasesPanel,
+  ConversationsPanel,
+  CsatPanel,
+  IntentsPanel,
+  OutcomesPanel,
+  RagPanel,
+  RefundsPanel,
+  VerticalPanel,
+} from './Panels';
 import { SeriesChart } from './SeriesChart';
 import { ToolUsagePanel } from './ToolUsagePanel';
 import { useDashboardLive } from './useDashboardLive';
@@ -142,6 +153,11 @@ function DashboardBody({ data, fetchedAt, dimmed }: { data: OpsMetrics; fetchedA
         </div>
 
         <AiPanel m={data} />
+
+        <div className={styles.rowTwo}>
+          <CsatPanel m={data} />
+          <VerticalPanel m={data} windowLabel={windowLabel} />
+        </div>
 
         <div className={styles.rowThree}>
           <CasesPanel m={data} />

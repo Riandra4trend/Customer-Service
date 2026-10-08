@@ -10,7 +10,16 @@ import { CustomerShell } from './shell/CustomerShell';
 import { StaffShell } from './shell/StaffShell';
 
 // Each feature (and the markdown-heavy knowledge viewer) is its own chunk.
+const HomeRoute = lazy(() => import('../features/home').then((m) => ({ default: m.HomeRoute })));
+const OrdersRoutes = lazy(() => import('../features/orders').then((m) => ({ default: m.OrdersRoutes })));
+const ClaimsRoute = lazy(() => import('../features/claims').then((m) => ({ default: m.ClaimsRoute })));
+const AccountRoute = lazy(() => import('../features/account').then((m) => ({ default: m.AccountRoute })));
 const ChatRoute = lazy(() => import('../features/chat').then((m) => ({ default: m.ChatRoute })));
+// Commerce (catalog, cart, checkout): one chunk; features/commerce/index.tsx owns everything below these paths.
+const ShopRoutes = lazy(() => import('../features/commerce').then((m) => ({ default: m.ShopRoutes })));
+const FoodRoutes = lazy(() => import('../features/commerce').then((m) => ({ default: m.FoodRoutes })));
+const CartRoute = lazy(() => import('../features/commerce').then((m) => ({ default: m.CartRoute })));
+const CheckoutRoute = lazy(() => import('../features/commerce').then((m) => ({ default: m.CheckoutRoute })));
 const CrmRoutes = lazy(() => import('../features/crm').then((m) => ({ default: m.CrmRoutes })));
 const CmsRoutes = lazy(() => import('../features/cms').then((m) => ({ default: m.CmsRoutes })));
 const OpsRoutes = lazy(() => import('../features/ops').then((m) => ({ default: m.OpsRoutes })));
@@ -34,7 +43,17 @@ function Lazy({ children }: { children: ReactNode }) {
 /**
  * Route map. Features own everything below their prefix through descendant <Routes> in their index.tsx.
  *   /login                  LoginPage (redirects home when already signed in)
- *   /                       customer chat (CUSTOMER), staff are redirected to their landing page
+ *   Customer app (CUSTOMER, inside CustomerShell; staff are redirected to their landing page):
+ *   /                       Beranda (features/home)
+ *   /shop/*                 Belanja: /shop, /shop/store/:merchantId, /shop/product/:productId (features/commerce ShopRoutes)
+ *   /food/*                 Makanan: /food, /food/restaurant/:merchantId, /food/checkout (features/commerce FoodRoutes)
+ *   /cart                   Keranjang (features/commerce CartRoute)
+ *   /checkout               marketplace checkout (features/commerce CheckoutRoute)
+ *   /orders/*               Pesanan: /orders, /orders/:orderId, /orders/:orderId/complaint (features/orders)
+ *   /claims                 Komplain (features/claims)
+ *   /help                   Bantuan, the AI help chat; ?order=<id>[&topic=cancel|status] and ?conversation=<id> (features/chat)
+ *   /account                Akun (features/account)
+ *   Staff:
  *   /crm/*                  crm:read
  *   /cms/*                  knowledge:read
  *   /ops/*                  metrics:read or audit:read
@@ -58,14 +77,15 @@ export const routes: RouteObject[] = [
               </RequireCustomer>
             ),
             children: [
-              {
-                index: true,
-                element: (
-                  <Lazy>
-                    <ChatRoute />
-                  </Lazy>
-                ),
-              },
+              { index: true, element: <Lazy><HomeRoute /></Lazy>, errorElement: <RouteErrorContent /> },
+              { path: 'shop/*', element: <Lazy><ShopRoutes /></Lazy>, errorElement: <RouteErrorContent /> },
+              { path: 'food/*', element: <Lazy><FoodRoutes /></Lazy>, errorElement: <RouteErrorContent /> },
+              { path: 'cart', element: <Lazy><CartRoute /></Lazy>, errorElement: <RouteErrorContent /> },
+              { path: 'checkout', element: <Lazy><CheckoutRoute /></Lazy>, errorElement: <RouteErrorContent /> },
+              { path: 'orders/*', element: <Lazy><OrdersRoutes /></Lazy>, errorElement: <RouteErrorContent /> },
+              { path: 'claims', element: <Lazy><ClaimsRoute /></Lazy>, errorElement: <RouteErrorContent /> },
+              { path: 'help', element: <Lazy><ChatRoute /></Lazy>, errorElement: <RouteErrorContent /> },
+              { path: 'account', element: <Lazy><AccountRoute /></Lazy>, errorElement: <RouteErrorContent /> },
             ],
           },
           {

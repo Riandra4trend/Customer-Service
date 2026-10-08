@@ -289,6 +289,11 @@
   gap: var(--space-5) var(--space-6);
 }
 
+/* The AI figures fill the space beside the stage breakdown (two columns on narrow screens, up to five wide). */
+.aiLayout .aiStats {
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+}
+
 .aiSide {
   display: flex;
   flex-direction: column;
@@ -315,6 +320,59 @@
 .calloutCalm {
   background: var(--status-success-bg);
   color: var(--status-success-text);
+}
+
+/* ---- per business line (Belanja / Makanan) ---- */
+.verticalTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.verticalTable th,
+.verticalTable td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  text-align: right;
+  vertical-align: top;
+}
+
+.verticalTable th:first-child {
+  padding-left: 0;
+  text-align: left;
+}
+
+.verticalTable td:last-child,
+.verticalTable thead th:last-child {
+  padding-right: 0;
+}
+
+.verticalTable thead th {
+  color: var(--color-ink-muted);
+  font-weight: var(--weight-semibold);
+}
+
+.verticalTable tbody th {
+  color: var(--color-ink-muted);
+  font-weight: var(--weight-regular);
+}
+
+.verticalTable tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.cellValue {
+  display: block;
+  color: var(--color-ink);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.cellNote {
+  display: block;
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
 }
 
 /* ---- meters ---- */

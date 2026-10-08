@@ -1,17 +1,33 @@
 import { useEffect, useState } from 'react';
 import type { Citation } from '../../../lib/api';
 import { isApiError } from '../../../lib/api';
+import { useNow } from '../../../lib/format';
 import { useLabels, useT } from '../../../lib/i18n';
 import { Badge, Button, ErrorState, Icon, Skeleton } from '../../../ui';
 import { crmMessages } from '../i18n';
 import { useCrmLabels } from '../labels';
-import type { ComposerBlock } from '../logic';
+import { sentimentTone, type ComposerBlock } from '../logic';
 import { useAssist, useAssistFeedback } from '../mutations';
 import styles from '../Panels.module.css';
 import { Notice, Section } from '../shared';
 import type { AssistResponse } from '../types';
 
 const RATE_LIMIT_PAUSE_S = 20;
+
+/** While the model writes: elapsed seconds, so a slow (up to ~30 s) suggestion never looks stuck. */
+function AssistWaiting({ since }: { since: number }) {
+  const t = useT(crmMessages);
+  const now = useNow(1000);
+  const seconds = Math.max(0, Math.round((now - since) / 1000));
+  return (
+    <div className={styles.assistWaiting} aria-busy="true">
+      <p className={styles.subtle} role="status">
+        {t('assist.waiting', { seconds })}
+      </p>
+      <Skeleton lines={5} />
+    </div>
+  );
+}
 
 interface AssistPanelProps {
   conversationId: string;
@@ -37,6 +53,7 @@ export function AssistPanel({ conversationId, composerBlock, onUseReply, onOpenS
   const feedback = useAssistFeedback(conversationId);
   const [pausedUntil, setPausedUntil] = useState<number | null>(null);
   const [secondsLeft, setSecondsLeft] = useState(0);
+  const [startedAt, setStartedAt] = useState<number | null>(null);
 
   useEffect(() => {
     if (!pausedUntil) return undefined;
@@ -54,7 +71,9 @@ export function AssistPanel({ conversationId, composerBlock, onUseReply, onOpenS
 
   const generate = (regenerate: boolean) => {
     if (regenerate) feedback.mutate('regenerated');
+    setStartedAt(Date.now());
     assist.mutate(undefined, {
+      onSettled: () => setStartedAt(null),
       onSuccess: (res) => onSuggestion(res),
       onError: (err) => {
         if (isApiError(err) && err.status === 429) setPausedUntil(Date.now() + RATE_LIMIT_PAUSE_S * 1000);
@@ -104,16 +123,12 @@ export function AssistPanel({ conversationId, composerBlock, onUseReply, onOpenS
           </Notice>
         ) : null}
         {assist.isError && !rateLimited ? <ErrorState compact headingLevel={3} error={assist.error} title={t('assist.error')} onRetry={() => generate(false)} /> : null}
-        {assist.isPending && !s ? (
-          <div aria-busy="true">
-            <Skeleton lines={5} />
-          </div>
-        ) : null}
+        {assist.isPending && startedAt !== null ? <AssistWaiting since={startedAt} /> : null}
         {s ? (
           <div className={styles.inlineRow}>
             <Badge tone="neutral">{s.generated_by === 'gemini' ? t('assist.by.gemini') : t('assist.by.template')}</Badge>
             {s.case_reference ? <Badge tone="neutral">{t('assist.forCase', { ref: s.case_reference })}</Badge> : null}
-            <Badge tone={s.sentiment === 'angry' ? 'danger' : s.sentiment === 'frustrated' ? 'attention' : 'neutral'}>
+            <Badge tone={sentimentTone(s.sentiment)}>
               {`${t('assist.sentiment')}: ${crm.sentiment(s.sentiment)}`}
             </Badge>
           </div>

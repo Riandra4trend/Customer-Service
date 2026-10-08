@@ -36,15 +36,17 @@ _SUCCESS_CLAIMS = re.compile(
     r"batalkan)|(telah|sudah) (di)?(proses|kembalikan|refund|batalkan|dibatalkan)|refund .{0,30}(berhasil|sukses)|"
     r"successfully (processed|refunded|cancel+ed|reversed)|has been (refunded|processed|cancel+ed|reversed)|"
     r"(i|we) have (refunded|cancel+ed|processed))",
-    re.I,
+    re.IGNORECASE,
 )
 # Internal risk vocabulary must never reach a customer.
-_RISK_INTERNAL = re.compile(r"(risk score|skor risiko|skor penipuan|fraud[_ ]score|risk_level|risk level|signals?:)", re.I)
+_RISK_INTERNAL = re.compile(r"(risk score|skor risiko|skor penipuan|fraud[_ ]score|risk_level|risk level|signals?:)",
+                            re.IGNORECASE)
 # While a claim is under review, never insinuate wrongdoing.
 _ACCUSATION = re.compile(r"(fraud|penipuan|kecurangan|curang|suspicious|mencurigakan|blacklist|daftar hitam|"
-                         r"berbohong|lying|abuse|penyalahgunaan)", re.I)
+                         r"berbohong|lying|abuse|penyalahgunaan)", re.IGNORECASE)
 _CITATION = re.compile(r"\[(S\d{1,2})\]")
-_PROMPT_LEAK = re.compile(r"(CORE RULES|SYSTEM INSTRUCTIONS|RETRIEVED KNOWLEDGE|<knowledge|<\/?untrusted)", re.I)
+_PROMPT_LEAK = re.compile(r"(CORE RULES|SYSTEM INSTRUCTIONS|RETRIEVED KNOWLEDGE|<knowledge|<\/?untrusted)",
+                          re.IGNORECASE)
 
 
 @dataclass

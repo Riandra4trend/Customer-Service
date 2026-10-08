@@ -171,6 +171,11 @@
   padding: 0;
 }
 
+.drawerBody:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: -3px;
+}
+
 .drawerFooter {
   display: flex;
   flex-wrap: wrap;

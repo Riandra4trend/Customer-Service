@@ -1,4 +1,4 @@
-import type { OrderStatus, OrderSummary } from '../../lib/api/types';
+import { IN_PROGRESS_ORDER_STATUSES, type OrderStatus, type OrderSummary } from '../../lib/api/types';
 import type { ChatMessageKey } from './i18n';
 
 export interface OrderQuestion {
@@ -7,18 +7,13 @@ export interface OrderQuestion {
   kind: 'status' | 'cancel' | 'claim' | 'refund';
 }
 
-const IN_PROGRESS: readonly OrderStatus[] = [
-  'CREATED',
-  'PAYMENT_CONFIRMED',
-  'MERCHANT_ACCEPTED',
-  'PREPARING',
-  'COURIER_ASSIGNED',
-  'PICKED_UP',
-  'DELIVERING',
-];
-/** Before the restaurant starts cooking a cancellation can still be free (the AI checks the policy). */
-const CANCELLABLE: readonly OrderStatus[] = ['CREATED', 'PAYMENT_CONFIRMED', 'MERCHANT_ACCEPTED'];
-const ON_THE_WAY: readonly OrderStatus[] = ['PICKED_UP', 'DELIVERING'];
+/**
+ * Before the order leaves the seller / restaurant a cancellation can still be allowed (free while unpaid or not yet
+ * processed, or inside the processing grace period): the AI checks the policy and offers a human otherwise.
+ */
+const CANCELLABLE: readonly OrderStatus[] = ['AWAITING_PAYMENT', 'PAID', 'PROCESSING'];
+/** Parcel shipped / driver on the way: a late order can be reported. */
+const ON_THE_WAY: readonly OrderStatus[] = ['SHIPPED'];
 
 /**
  * Questions that map to what the AI can really do for an order in this status (order status, cancellation,
@@ -26,13 +21,14 @@ const ON_THE_WAY: readonly OrderStatus[] = ['PICKED_UP', 'DELIVERING'];
  */
 export function orderQuestions(order: Pick<OrderSummary, 'status'>): OrderQuestion[] {
   const { status } = order;
-  if (IN_PROGRESS.includes(status)) {
+  if (IN_PROGRESS_ORDER_STATUSES.includes(status)) {
     const list: OrderQuestion[] = [{ key: 'q.where', kind: 'status' }];
     if (ON_THE_WAY.includes(status)) list.push({ key: 'q.late', kind: 'claim' });
     if (CANCELLABLE.includes(status)) list.push({ key: 'q.cancel', kind: 'cancel' });
     return list;
   }
   if (status === 'DELIVERED') {
+    // Complaint window still open.
     return [
       { key: 'q.notReceived', kind: 'claim' },
       { key: 'q.wrongItem', kind: 'claim' },
@@ -40,6 +36,6 @@ export function orderQuestions(order: Pick<OrderSummary, 'status'>): OrderQuesti
       { key: 'q.refundStatus', kind: 'refund' },
     ];
   }
-  // CANCELLED: the money is what matters.
+  // COMPLETED (no new complaints) and CANCELLED: the money is what matters.
   return [{ key: 'q.refundStatus', kind: 'refund' }];
 }
