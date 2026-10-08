@@ -257,12 +257,11 @@ class GeminiProvider(LLMProvider):
                 types.FunctionDeclaration(name=t.name, description=t.description, parameters_json_schema=t.parameters)
                 for t in tools
             ])]
+            # AUTO may answer in text or call any declared tool. (The API rejects allowed_function_names unless the
+            # mode is ANY — 400 "Please set allowed_function_names only when function calling mode is ANY"; the
+            # declared list already is the allow-list, and the runtime refuses any other name.)
             kwargs["tool_config"] = types.ToolConfig(
-                function_calling_config=types.FunctionCallingConfig(
-                    mode=types.FunctionCallingConfigMode.AUTO,
-                    allowed_function_names=[t.name for t in tools],
-                )
-            )
+                function_calling_config=types.FunctionCallingConfig(mode=types.FunctionCallingConfigMode.AUTO))
         if json_schema is not None:
             kwargs["response_mime_type"] = "application/json"
             kwargs["response_json_schema"] = json_schema

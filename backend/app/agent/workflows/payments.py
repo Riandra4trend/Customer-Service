@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from app.agent.templates import CONDITION_LABELS, refund_destination, refund_timing
+from app.agent.templates import CONDITION_LABELS, VERTICAL_LABELS, refund_destination, refund_timing
 from app.agent.workflows.base import (
     Escalation,
     Outcome,
@@ -16,6 +16,7 @@ from app.agent.workflows.base import (
     tr,
 )
 from app.agent.workflows.orders import refund_card
+from app.rag.text import vertical_hint
 
 _FREE_SHIPPING_RX = re.compile(r"gratis ongkir|free (?:shipping|delivery)|bebas ongkir|potongan ongkir", re.IGNORECASE)
 # Conditions whose detail line adds nothing unless it carries a number (amount, date, count).
@@ -96,6 +97,9 @@ async def voucher_issue(turn: TurnContext) -> Outcome:
     free_shipping = not code and bool(_FREE_SHIPPING_RX.search(turn.text))
     if free_shipping:
         args["kind"] = "FREE_DELIVERY"  # "voucher gratis ongkir": check the free-shipping attempt, not another one
+    hint = vertical_hint(turn.text)
+    if hint and not args.get("order_id"):
+        args["vertical"] = hint  # "... buat pesan makanan": the VERTICAL condition is checked without an attempt too
     res = await turn.call("check_voucher", args)
     if res.status == "rejected":
         if res.data.get("needs") == "voucher_code" and free_shipping:
@@ -119,9 +123,10 @@ async def voucher_issue(turn: TurnContext) -> Outcome:
     if not res.ok:
         return tool_failure_outcome(turn, "check_voucher")
     data = res.data
+    voucher_vertical = (data.get("voucher") or {}).get("vertical")
     retrieval = await turn.retrieve(
         f"syarat ketentuan voucher {data['code']} " + (data.get("failed_condition") or "").lower().replace("_", " "),
-        ["voucher"])
+        ["voucher"], vertical=voucher_vertical)
     verdict = {True: "pass", False: "fail", None: "unknown"}
     facts = [f"Voucher {data['code']} ({data['voucher']['title']}): "
              + "; ".join(f"{c['condition']}={verdict.get(c['passed'], 'unknown')} ({c['detail']})"
@@ -130,7 +135,8 @@ async def voucher_issue(turn: TurnContext) -> Outcome:
         la = data["last_attempt"]
         facts.append(f"Last attempt {la['at']}: {la['status']} (cart {rupiah(la['cart_subtotal'])})")
     card = {"kind": "voucher", "code": data["code"], "title": data["voucher"]["title"], "valid": data["valid"],
-            "failed_condition": data.get("failed_condition"), "conditions": data["conditions"]}
+            "vertical": voucher_vertical, "failed_condition": data.get("failed_condition"),
+            "conditions": data["conditions"]}
     if data["valid"]:
         return Outcome(intent=turn.intent, workflow="voucher", kind="info", template="voucher_valid",
                        vars={"code": data["code"]}, facts=facts, retrieval=retrieval, cards=[card],
@@ -141,8 +147,13 @@ async def voucher_issue(turn: TurnContext) -> Outcome:
     if failed in _SELF_EXPLAINING and not any(ch.isdigit() for ch in detail):
         detail = ""  # "Khusus pesanan pertama pengguna baru" only repeats the reason already given
     detail = f"{detail}." if detail and not detail.endswith(".") else detail
+    label = CONDITION_LABELS[lang].get(failed, failed)
+    if failed == "VERTICAL" and voucher_vertical in VERTICAL_LABELS[lang]:
+        service = VERTICAL_LABELS[lang][voucher_vertical]
+        label = (f"voucher ini khusus untuk pesanan {service}" if lang == "id" else
+                 f"this voucher is only valid for {service} orders")
     return Outcome(intent=turn.intent, workflow="voucher", kind="info", template="voucher_invalid",
-                   vars={"code": data["code"], "condition_label": CONDITION_LABELS[lang].get(failed, failed),
+                   vars={"code": data["code"], "condition_label": label,
                          "detail": detail}, facts=facts, retrieval=retrieval, cards=[card],
                    guidance=f"Explain precisely which voucher condition failed ({failed}) using the verified values, "
                             "cite the voucher terms if retrieved, and suggest what would make it work.")

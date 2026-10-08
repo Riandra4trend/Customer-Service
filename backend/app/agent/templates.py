@@ -311,14 +311,14 @@ T: dict[str, dict[str, str]] = {
         "en": "Sure. To continue, pick one of the buttons below for order {order_id}.",
     },
     "faq_answer": {
-        "id": "Berikut informasi dari **{title}** (versi {version}):\n\n{excerpt} [{ref}]",
-        "en": "Here's what **{title}** (version {version}) says:\n\n{excerpt} [{ref}]",
+        "id": "Berikut informasi dari **{title}** (versi {version}):\n\n{excerpt} [{ref}]{order_hint}",
+        "en": "Here's what **{title}** (version {version}) says:\n\n{excerpt} [{ref}]{order_hint}",
     },
     "faq_not_found": {
         "id": "Maaf, saya belum menemukan informasi resmi tentang hal tersebut di basis pengetahuan kami. Agar tidak "
-              "memberikan informasi yang keliru, saya bisa menghubungkan Anda dengan tim customer service.",
+              "memberikan informasi yang keliru, saya bisa menghubungkan Anda dengan tim customer service.{order_hint}",
         "en": "Sorry, I couldn't find official information about that in our knowledge base. Rather than guess, I can "
-              "connect you with our customer service team.",
+              "connect you with our customer service team.{order_hint}",
     },
     "knowledge_unavailable": {
         "id": "Maaf, sistem informasi kebijakan kami sedang mengalami gangguan sehingga saya belum bisa memastikan "
@@ -327,14 +327,20 @@ T: dict[str, dict[str, str]] = {
               "try again shortly, or I can connect you with our customer service team.",
     },
     "ask_order": {
-        "id": "Pesanan yang mana yang Anda maksud? Silakan pilih salah satu di bawah ini.",
-        "en": "Which order do you mean? Please pick one below.",
+        "id": "Pesanan yang mana yang Anda maksud? Silakan pilih salah satu di bawah ini.{more}",
+        "en": "Which order do you mean? Please pick one below.{more}",
     },
     "ask_order_complaint": {
         "id": "{empathy}Pesanan mana yang bermasalah? Pilih salah satu di bawah ini, nanti saya bantu cek dan proses "
-              "komplainnya. Kalau lebih nyaman, Anda juga bisa langsung bicara dengan tim customer service.",
-        "en": "{empathy}Which order had the problem? Pick one below and I'll check it and handle the complaint. If you "
-              "prefer, you can also talk to our customer service team right away.",
+              "komplainnya.{more} Kalau lebih nyaman, Anda juga bisa langsung bicara dengan tim customer service.",
+        "en": "{empathy}Which order had the problem? Pick one below and I'll check it and handle the complaint.{more} If "
+              "you prefer, you can also talk to our customer service team right away.",
+    },
+    "no_orders_vertical": {
+        "id": "Saya tidak menemukan pesanan **{service}** di akun Anda. Pesanan mana yang Anda maksud? Pilih di bawah "
+              "ini atau ketik nomor pesanannya.",
+        "en": "I couldn't find any **{service}** orders on your account. Which order do you mean? Pick one below or "
+              "type the order number.",
     },
     "order_not_found": {
         "id": "Saya tidak menemukan pesanan **{order_id}** di akun Anda. Mohon periksa kembali nomornya, atau pilih "
@@ -408,6 +414,14 @@ T: dict[str, dict[str, str]] = {
               "pesanan yang Anda maksud?",
         "en": "Order **{order_id}** from {merchant} was marked delivered on {delivered}{recipient}. If you really "
               "didn't receive it, I can file a refund of **{amount}** ({scope}) to {method_label}. Is this the order "
+              "you mean?",
+    },
+    "confirm_not_received_review": {
+        "id": "Pesanan **{order_id}** dari {merchant} tercatat tiba pada {delivered}{recipient}. Kalau pesanan ini "
+              "memang tidak Anda terima, saya teruskan ke tim customer service untuk diperiksa dan diputuskan. Apakah "
+              "ini pesanan yang Anda maksud?",
+        "en": "Order **{order_id}** from {merchant} was marked delivered on {delivered}{recipient}. If you really "
+              "didn't receive it, I'll pass it to our customer service team to check and decide. Is this the order "
               "you mean?",
     },
     "not_received_declined": {

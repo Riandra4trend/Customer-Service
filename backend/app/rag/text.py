@@ -88,6 +88,8 @@ _WORDS = {
     "refund": "refund", "refunds": "refund", "pengembalian": "refund", "refunded": "refund",
     "retur": "complaint", "return": "complaint", "returns": "complaint",
     "batal": "cancel", "membatalkan": "cancel", "dibatalkan": "cancel", "pembatalan": "cancel",
+    "batalkan": "cancel", "batalin": "cancel", "dibatalin": "cancel", "cancelkan": "cancel", "cancelin": "cancel",
+    "dicancel": "cancel", "dicancelkan": "cancel",
     "cancel": "cancel", "cancellation": "cancel", "cancelled": "cancel", "canceled": "cancel", "cancelling": "cancel",
     "voucher": "voucher", "vouchers": "voucher", "promo": "voucher", "kupon": "voucher", "coupon": "voucher",
     "promotion": "voucher", "diskon": "discount", "discount": "discount", "potongan": "discount",
@@ -130,6 +132,15 @@ _WORDS = {
     "telat": "late", "terlambat": "late", "late": "late", "lambat": "late", "delay": "late", "delayed": "late",
     "tiba": "arrive", "arrive": "arrive", "arrived": "arrive", "arrives": "arrive", "arrival": "arrive",
     "bukti": "evidence", "evidence": "evidence", "foto": "photo", "photo": "photo", "photos": "photo",
+    # food delivery: English questions meet the Indonesian food documents ("The driver cannot be reached")
+    "hubungi": "contact", "dihubungi": "contact", "menghubungi": "contact", "kontak": "contact",
+    "contact": "contact", "contacted": "contact", "reach": "contact", "reached": "contact", "reachable": "contact",
+    "unreachable": "contact",
+    "tunai": "cash", "cash": "cash",
+    "dingin": "cold", "cold": "cold", "basi": "stale", "stale": "stale", "spoiled": "stale", "rotten": "stale",
+    "alergi": "allergy", "alergen": "allergy", "allergy": "allergy", "allergies": "allergy", "allergic": "allergy",
+    "tip": "tip", "tips": "tip", "tipping": "tip",
+    "meal": "food", "meals": "food",
 }
 _STOP = {
     "yang", "dan", "di", "ke", "dari", "untuk", "dengan", "ini", "itu", "atau", "saya", "anda", "kami", "kita",

@@ -100,7 +100,7 @@ async def respond(turn: TurnContext, outcome: Outcome, *, on_delta: DeltaFn, on_
 
     if outcome.prewritten:
         text = outcome.prewritten
-    elif outcome.use_llm and llm.available:
+    elif outcome.use_llm and llm.available and not turn.internal.get("llm_failed"):
         prompt = build_response_prompt(turn, outcome, chunks)
         parts: list[str] = []
         try:
@@ -118,7 +118,7 @@ async def respond(turn: TurnContext, outcome: Outcome, *, on_delta: DeltaFn, on_
             used_fallback = True
             text = None
     else:
-        used_fallback = outcome.use_llm  # wanted the LLM but none is available
+        used_fallback = outcome.use_llm  # wanted the LLM but none is available (or it failed earlier this turn)
 
     cited: list[str] = []
     if text is not None and text.strip():

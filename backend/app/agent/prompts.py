@@ -74,6 +74,11 @@ Rules:
 - A general question about how things work or a policy ("berapa lama proses refund?", "bagaimana cara retur?",
   "apakah wajib video unboxing?") is FAQ even if it mentions refunds or cancellation; a problem with the customer's
   own order is the specific intent.
+- The same holds for food and delivery questions asked in general: "Kompensasi kalau makanan terlambat?", "Driver
+  tidak bisa dihubungi, harus bagaimana?", "Bisa bayar tunai untuk pesan makanan?", "Is the food halal?" are FAQ.
+  They become ORDER_STATUS / ORDER_NOT_RECEIVED only when the message names an order or describes the customer's own
+  current order ("drivernya tidak bisa dihubungi", "makanan saya belum datang", "my driver isn't answering").
+- "batalkan", "batalin", "cancelkan", "cancel" = CANCEL_ORDER when it is about one of the customer's orders.
 - Asking about CS working hours is FAQ; asking to talk to a person is HUMAN_REQUEST.
 - "OTP tidak masuk" is FAQ; someone asking for / stealing the OTP or an unknown login is ACCOUNT_SECURITY.
 - "secondary_intents": other requests in the same message (e.g. ORDER_NOT_RECEIVED + REFUND_REQUEST).

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -152,20 +153,57 @@ async def load_index(session: AsyncSession, model_id: str, revision: int) -> Kno
             vec_rows.append(len(metas) - 1)
     missing = sum(1 for m in metas if not m.has_vector)
     if missing:
-        log.warning("knowledge index: %d chunks have no '%s' embedding — re-index needed for vector search",
-                    missing, model_id)
+        log.warning("knowledge index: %d chunks have no '%s' embedding (indexed with another embedding model); "
+                    "keyword search covers them until they are embedded", missing, model_id)
     dim = mat_rows[0].shape[0] if mat_rows else 0
     matrix = np.stack(mat_rows) if mat_rows else np.zeros((0, dim), dtype=np.float32)
     log.info("knowledge index rev=%s loaded: %d chunks, %d vectors", revision, len(metas), len(mat_rows))
     return KnowledgeIndex(revision, model_id, metas, matrix, np.asarray(vec_rows, dtype=np.int64))
 
 
+async def backfill_embeddings(model_id: str, metas: list[ChunkMeta], batch: int = 32) -> int:
+    """Embed the live chunks that have no vector for ``model_id`` (EMBEDDING_PROVIDER changed after the knowledge
+    was indexed, e.g. seeded with ``local`` and served with ``fastembed``). Replaces each chunk's vector row and bumps
+    the knowledge revision so the next query loads the full index. Returns the number of chunks embedded."""
+    from app.db.session import session_scope
+    from app.llm.factory import get_providers
+
+    embedder = get_providers().embedder
+    if embedder.model_id != model_id:
+        return 0
+    todo = [m for m in metas if not m.has_vector]
+    done = 0
+    for start in range(0, len(todo), batch):
+        part = todo[start:start + batch]
+        vectors = await embedder.embed_documents([f"{m.title}\n{m.section_path or ''}\n{m.text}" for m in part])
+        async with session_scope() as db:
+            for m, vec in zip(part, vectors, strict=True):
+                await db.merge(DocumentEmbedding(chunk_id=m.chunk_id, version_id=m.version_id, model=model_id,
+                                                 dim=int(vec.shape[0]), vector=np.asarray(vec, np.float32).tobytes()))
+            for version_id in {m.version_id for m in part}:
+                version = await db.get(DocumentVersion, version_id)
+                if version is not None:
+                    version.embedding_model = model_id
+        done += len(part)
+    if done:
+        async with session_scope() as db:
+            await bump_revision(db)
+    return done
+
+
 class IndexManager:
-    """Process-local cache. Cheap revision check per query; rebuild only when knowledge changes."""
+    """Process-local cache. Cheap revision check per query; rebuild only when knowledge changes.
+
+    When the loaded index lacks vectors for the active embedding model, a background task embeds the missing chunks
+    once per model (development / demo setups with the in-memory vector backend; never in tests). Until it finishes,
+    retrieval works on keywords for those chunks.
+    """
 
     def __init__(self) -> None:
         self._index: KnowledgeIndex | None = None
         self._lock = asyncio.Lock()
+        self._backfill: dict[str, asyncio.Task] = {}  # model id -> running task
+        self._backfilled: set[str] = set()  # model ids completed in this process
 
     async def get(self, session: AsyncSession, model_id: str) -> KnowledgeIndex:
         rev = await get_revision(session)
@@ -176,7 +214,39 @@ class IndexManager:
             idx = self._index
             if idx is None or idx.revision != rev or idx.model_id != model_id:
                 self._index = idx = await load_index(session, model_id, rev)
+                self._maybe_backfill(idx)
         return idx
+
+    def _maybe_backfill(self, idx: KnowledgeIndex) -> None:
+        from app.config import get_settings
+
+        s = get_settings()
+        if s.app_env == "test" or s.vector_backend != "memory" or all(m.has_vector for m in idx.metas):
+            return
+        task = self._backfill.get(idx.model_id)
+        if idx.model_id in self._backfilled or (task is not None and not task.done()):
+            return  # running, or already done once for this model in this process
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+
+        async def run() -> None:
+            started = time.perf_counter()
+            try:
+                n = await backfill_embeddings(idx.model_id, idx.metas)
+            except Exception as exc:  # noqa: BLE001 — keyword retrieval keeps working; re-index from the CMS
+                log.warning("embedding backfill for %s failed: %s (re-index from the CMS: POST "
+                            "/api/cms/reindex-all)", idx.model_id, exc)
+                return
+            self._backfilled.add(idx.model_id)
+            if n:
+                log.info("knowledge: embedded %d chunk(s) with %s in %.0f s (the knowledge was indexed with another "
+                         "embedding model)", n, idx.model_id, time.perf_counter() - started)
+
+        self._backfill[idx.model_id] = loop.create_task(run(), name=f"embedding-backfill-{idx.model_id}")
+        log.info("knowledge: %d chunk(s) have no '%s' vector — embedding them in the background",
+                 sum(1 for m in idx.metas if not m.has_vector), idx.model_id)
 
     def invalidate(self) -> None:
         self._index = None

@@ -19,6 +19,7 @@ from app.agent.workflows.base import (
     action_order_id,
     handoff_action,
     item_label,
+    order_choices,
     order_facts,
     pending_valid,
     reply,
@@ -29,16 +30,18 @@ from app.config import get_settings
 from app.llm.base import ChatMessage, LLMError, ToolResultMessage, ToolSpec
 from app.llm.factory import get_providers
 from app.rag.retriever import RetrievalResult, answers_question
-from app.rag.text import tokenize
+from app.rag.text import tokenize, vertical_hint
 
 log = logging.getLogger(__name__)
 
 _DOMAIN_TOKENS = {"refund": "refund", "complaint": "refund", "wrong_item": "refund", "missing_item": "refund",
                   "not_as_described": "refund", "damaged": "refund", "fake": "refund", "warranty": "refund",
-                  "photo_evidence": "refund", "compensation": "refund",
+                  "photo_evidence": "refund", "compensation": "refund", "stale": "refund", "cold": "refund",
                   "delivery": "delivery", "courier": "delivery", "late": "delivery", "not_received": "delivery",
-                  "package": "delivery", "tracking": "delivery", "address": "delivery",
+                  "package": "delivery", "tracking": "delivery", "address": "delivery", "contact": "delivery",
+                  "tip": "delivery",
                   "payment": "payment", "double_charge": "payment", "wallet": "payment", "balance": "payment",
+                  "cash": "payment",
                   "voucher": "voucher", "discount": "voucher", "min_spend": "voucher",
                   "cancel": "cancellation", "account": "account", "security": "account"}
 CLAIM_PENDINGS = ("awaiting_photo", "awaiting_item", "confirm_refund")
@@ -54,6 +57,31 @@ def faq_gate(query: str, res: RetrievalResult) -> bool:
     return answers_question(query, res)
 
 
+# A general question about deliveries ("Driver tidak bisa dihubungi", "Kompensasi kalau makanan terlambat?") is
+# answered from the policy, and the customer's orders on their way are offered as buttons in case it is about one.
+# ("dihubungi" alone may be about reaching CS, "driver" alone about tips, "kompensasi" alone about the terms.)
+_ORDER_TOPICS = frozenset({"late", "not_received", "tracking"})
+_ACTIVE = ("PAID", "PROCESSING", "SHIPPED")
+
+
+async def _active_order_buttons(turn: TurnContext, query: str) -> list[dict[str, Any]]:
+    toks = set(tokenize(f"{query} {turn.text}"))
+    if not (toks & _ORDER_TOPICS or {"courier", "contact"} <= toks):
+        return []
+    hint = vertical_hint(turn.text)
+    res = await turn.call("list_recent_orders", {"limit": 10, **({"vertical": hint} if hint else {})})
+    if not res.ok:
+        return []
+    rank = {s: i for i, s in enumerate(("SHIPPED", "PROCESSING", "PAID"))}
+    active = sorted((o for o in res.data.get("orders", []) if o["status"] in _ACTIVE),
+                    key=lambda o: rank[o["status"]])  # stable: newest first within a status
+    # a reply with an explicit intent: a click shows that order's status whatever question is still open
+    return [reply(b["label"], tr(turn.language, f"Status pesanan {b['action']['order_id']}",
+                                 f"Status of order {b['action']['order_id']}"),
+                  intent="ORDER_STATUS", order_id=b["action"]["order_id"])
+            for b in order_choices(active[:2], turn.language)]
+
+
 async def faq(turn: TurnContext) -> Outcome:
     lang = turn.language
     query = turn.understanding.search_query or turn.text
@@ -63,16 +91,25 @@ async def faq(turn: TurnContext) -> Outcome:
         return Outcome(kind="info", template="knowledge_unavailable", suggested_actions=[handoff_action(lang)],
                        guidance="Knowledge search failed. Do not answer from memory; say the information system is "
                                 "unavailable and offer a human agent.", use_llm=False, **base)
+    orders = await _active_order_buttons(turn, query)
+    hint = tr(lang, "\n\nKalau ini tentang pesanan Anda yang sedang berjalan, pilih pesanannya di bawah dan saya cek "
+                    "statusnya.",
+              "\n\nIf this is about one of your orders on its way, pick it below and I'll check it.") if orders else ""
     if not res.chunks or not (faq_gate(turn.text, res) or faq_gate(query, res)):
         turn.stage("faq_gate", passed=False, top=res.top_score)
-        return Outcome(kind="info", template="faq_not_found", suggested_actions=[handoff_action(lang)],
+        return Outcome(kind="info", template="faq_not_found", vars={"order_hint": hint},
+                       suggested_actions=orders + [handoff_action(lang)],
                        guidance="No approved knowledge matched. Say you couldn't find official information and offer "
                                 "a human agent. Do not guess.", use_llm=False, **base)
-    return Outcome(kind="answer", template="faq_answer", knowledge_answer=True,
+    return Outcome(kind="answer", template="faq_answer", knowledge_answer=True, vars={"order_hint": hint},
                    policy_refs=[f"{c.meta.title} v{c.meta.version_label}" for c in res.chunks[:2]],
+                   suggested_actions=orders,
+                   facts=[f"Customer has {len(orders)} order(s) on the way (shown as buttons)"] if orders else [],
                    guidance="Answer the question using ONLY the retrieved knowledge, citing each fact with its source "
                             "id like [S1]. If the knowledge does not fully answer it, say what is known and "
-                            "offer a human agent.", **base)
+                            "offer a human agent."
+                            + (" End with one short sentence offering to check their order on its way (buttons are "
+                               "shown below the reply)." if orders else ""), **base)
 
 
 def _handoff(turn: TurnContext, *, template: str, reason: str, queue: str, priority: str, next_step: str,
@@ -208,8 +245,10 @@ async def pending_reminder(turn: TurnContext) -> Outcome | None:
                        **base)
     if pend["type"] == "confirm_refund":
         amount = rupiah(data.get("amount"))
+        label = (("Ya, pesanan ini" if lang == "id" else "Yes, this order") if data.get("review") else
+                 (f"Ajukan refund {amount}" if lang == "id" else f"Request a {amount} refund"))
         return Outcome(template="pending_confirm", vars={"order_id": oid}, suggested_actions=[
-            {"label": f"Ajukan refund {amount}" if lang == "id" else f"Request a {amount} refund",
+            {"label": label,
              "action": {"type": "confirm", "action_id": pend["id"], "intent": pend["intent"], "order_id": oid}},
             {"label": "Bukan pesanan ini" if lang == "id" else "Not this order",
              "action": {"type": "decline", "action_id": pend["id"], "intent": pend["intent"], "order_id": oid}}],
@@ -264,7 +303,7 @@ def _renumber(res: RetrievalResult, counter: list[int]) -> dict[str, str]:
 async def general(turn: TurnContext) -> Outcome:
     lang = turn.language
     llm = get_providers().llm
-    if not llm.available:
+    if not llm.available or turn.internal.get("llm_failed"):  # (failed earlier this turn: answer right away)
         return await _general_without_llm(turn)
     reminder = await pending_reminder(turn) if turn.understanding.intent == Intent.OTHER and len(
         turn.text.split()) <= 4 and not turn.has_photo else None

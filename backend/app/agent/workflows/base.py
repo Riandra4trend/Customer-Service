@@ -416,13 +416,40 @@ def _rank(turn: TurnContext, purpose: str, text: str) -> tuple[str, ...]:
     if purpose in ("recent_delivered", "complaint"):
         return _RANKS["delivered"]
     if turn.intent == Intent.ORDER_NOT_RECEIVED:
-        return _RANKS["delivered"] if says_marked_delivered(text) else _RANKS["late"]
+        delivered = says_marked_delivered(text) or _SAID_DELIVERED_RX.search(text)
+        return _RANKS["delivered"] if delivered else _RANKS["late"]
     return _RANKS["status"]
 
 
 def _ranked(orders: list[dict[str, Any]], ranks: tuple[str, ...]) -> list[dict[str, Any]]:
     pos = {status: i for i, status in enumerate(ranks)}
     return sorted(orders, key=lambda o: pos.get(o["status"], len(pos)))  # stable: newest first within a status
+
+
+_LATE_CUE_RX = re.compile(r"\b(?:telat|terlambat|kelamaan|kelewat|late|delayed|overdue|lama (?:banget|sekali|bgt))\b|"
+                          r"lewat (?:dari )?(?:estimasi|eta|perkiraan)", re.IGNORECASE)
+_COURIER_CUE_RX = re.compile(r"\b(?:driver|kurir|ojol|courier|rider)\w*", re.IGNORECASE)
+# "kurir bilang sudah diantar tapi …", "says it was delivered but …": about an order shown as delivered
+_SAID_DELIVERED_RX = re.compile(r"\b(?:sudah|udah|dah|sdh|already|was|been)\s+(?:di)?(?:antar|kirim|taruh|titip|"
+                                r"delivered|dropped)\w*\b.{0,50}\b(?:tapi|tetapi|padahal|namun|but|yet)\b",
+                                re.IGNORECASE)
+
+
+def _most_relevant(turn: TurnContext, purpose: str, text: str, fitting: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Narrow the candidates of a status / "it's late" question to the orders still on their way (a delivered order
+    is not late and has no driver any more), and a question about the driver / courier to the one order that is with
+    a driver or courier right now. Unchanged when nothing is on its way."""
+    # "terlambat", "drivernya belum datang": on its way; "katanya sudah tiba tapi …": the delivered ones count
+    late = turn.intent == Intent.ORDER_NOT_RECEIVED and bool(
+        _LATE_CUE_RX.search(text) or _COURIER_CUE_RX.search(text)) and not (
+        says_marked_delivered(text) or _SAID_DELIVERED_RX.search(text))
+    if purpose != "active_or_recent" or not (turn.intent == Intent.ORDER_STATUS or late):
+        return fitting
+    moving = [o for o in fitting if o["status"] in IN_PROGRESS]
+    if not moving:
+        return fitting
+    shipped = [o for o in moving if o["status"] == "SHIPPED"]
+    return shipped if shipped and _COURIER_CUE_RX.search(text) else moving
 
 
 def complaint_text(turn: TurnContext) -> str:
@@ -446,12 +473,37 @@ async def _load_order(turn: TurnContext, order_id: str) -> dict[str, Any] | Outc
 
 
 def _ask_order(turn: TurnContext, choices: list[dict[str, Any]], text: str) -> Outcome:
+    more = ""
+    if len(choices) > 4:  # only the four most relevant fit as buttons
+        more = (" Jika tidak ada di daftar, ketik nomor pesanannya (contoh: ORD-12345)." if turn.language == "id"
+                else " If it isn't listed, type the order number (e.g. ORD-12345).")
     return Outcome(
-        intent=turn.intent, workflow="order_resolution", kind="needs_info", template="ask_order",
-        facts=[f"Customer has {len(choices)} possible orders: " + ", ".join(o["order_id"] for o in choices[:4])],
+        intent=turn.intent, workflow="order_resolution", kind="needs_info", template="ask_order", vars={"more": more},
+        facts=[f"Customer has {len(choices)} possible orders: " + ", ".join(o["order_id"] for o in choices[:4])
+               + (f" (+{len(choices) - 4} more)" if len(choices) > 4 else "")],
         suggested_actions=order_choices(choices[:4], turn.language),
         pending_action=new_pending("awaiting_order", intent=turn.intent, text=text[:300]), clear_pending=False,
-        guidance="Ask which order the customer means; the order options are shown as buttons.",
+        guidance="Ask which order the customer means; the order options are shown as buttons"
+                 + (" (only the most relevant four: the customer may also type another order number)."
+                    if more else "."),
+    )
+
+
+def _no_orders_in_vertical(turn: TurnContext, vertical: str, orders: list[dict[str, Any]], ranks: tuple[str, ...],
+                           text: str) -> Outcome:
+    """The message is about food (or a parcel) but the customer has no order of that service: say so and list the
+    orders they do have, instead of silently answering about an order of the other service."""
+    lang = "id" if turn.language == "id" else "en"
+    listed = _ranked([o for o in orders if o["status"] != "CANCELLED"] or orders, ranks)[:4]
+    return Outcome(
+        intent=turn.intent, workflow="order_resolution", kind="needs_info", template="no_orders_vertical",
+        vars={"service": VERTICAL_LABELS[lang].get(vertical, vertical)},
+        facts=[f"Customer has no {vertical} orders; other orders: " + ", ".join(o["order_id"] for o in listed)],
+        suggested_actions=order_choices(listed, lang) + [handoff_action(lang)],
+        pending_action=new_pending("awaiting_order", intent=turn.intent, text=text[:300]) if listed else None,
+        clear_pending=False,
+        guidance="Say no order of that service was found on the account and ask which of their orders they mean "
+                 "(buttons), or offer a human agent.",
     )
 
 
@@ -483,7 +535,8 @@ async def resolve_order(turn: TurnContext, purpose: str, *, use_current: bool = 
                 return view
             orders = recent.data.get("orders", [])
             others = [o for o in orders if o["order_id"] != view["order_id"]]
-            if not (_item_matches(text, others) or (switch_vertical and any(vertical_of(o) == hint for o in others))):
+            # (asking about food while the order in context is a parcel, with no food order at all: say so below)
+            if not (_item_matches(text, others) or switch_vertical):
                 return view
         elif res.status == "error":
             return tool_failure_outcome(turn, "get_order")
@@ -518,7 +571,9 @@ async def resolve_order(turn: TurnContext, purpose: str, *, use_current: bool = 
         return _ask_order(turn, _ranked(named_fitting or named, ranks), text)
     if hint and any(vertical_of(o) == hint for o in orders):
         orders = [o for o in orders if vertical_of(o) == hint]
-    fitting = [o for o in orders if _fits(o, purpose)]
+    elif hint:
+        return _no_orders_in_vertical(turn, hint, orders, ranks, text)
+    fitting = _most_relevant(turn, purpose, text, [o for o in orders if _fits(o, purpose)])
     if len(fitting) == 1:
         return await _load_order(turn, fitting[0]["order_id"])
     if not fitting and purpose in ("in_progress", "cancellable"):

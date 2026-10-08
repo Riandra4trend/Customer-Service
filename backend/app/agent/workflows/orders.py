@@ -327,7 +327,9 @@ def _refusal(turn: TurnContext, view: dict[str, Any], decision: dict[str, Any], 
                        clear_pending=not chips,
                        guidance="Explain a refund already covers this; no new refund was made.", **base)
     if code == "CLAIM_LIMIT_REACHED":
-        return Outcome(kind="not_allowed", template="refund_claim_limit", vars={"order_id": oid, "limit": 3},
+        # the order already holds as many claims as its rule set allows (Belanja 3, Makanan 2)
+        limit = decision.get("facts", {}).get("claims_count") or (2 if vertical == "FOOD" else 3)
+        return Outcome(kind="not_allowed", template="refund_claim_limit", vars={"order_id": oid, "limit": limit},
                        suggested_actions=[handoff_action(lang)],
                        guidance="Explain the per-order claim limit was reached; offer a human review.", **base)
     if code == "ORDER_COMPLETED":
@@ -479,12 +481,8 @@ async def order_not_received(turn: TurnContext) -> Outcome:
                                 "marked delivered or very late. Do not promise a refund.", **base)
     if code != "ELIGIBLE":
         return _refusal(turn, view, decision, base)
-    if decision.get("requires_human"):
-        await turn.assess_risk(oid, "NOT_RECEIVED", decision.get("max_amount", 0))
-        return _review_outcome(turn, view, "NOT_RECEIVED", claim, decision, retrieval, facts)
-
-    # A typed "belum sampai" must not refund an order the customer did not mean: confirm it first, unless the
-    # complaint form already named the order explicitly.
+    # A typed "belum sampai" must not refund (or send for review) an order the customer did not mean: confirm it
+    # first, unless the complaint form or the message itself named the order.
     pend = turn.pending_action if pending_valid(turn.pending_action) else None
     pend = pend if pend and pend.get("type") == "confirm_refund" and pend.get("order_id") == oid else None
     action = turn.action or {}
@@ -505,14 +503,24 @@ async def order_not_received(turn: TurnContext) -> Outcome:
                        pending_action=(new_pending("awaiting_order", intent=Intent.ORDER_NOT_RECEIVED)
                                        if others else None),
                        guidance="Acknowledge and ask which order they have not received.")
+    review = bool(decision.get("requires_human"))
+    named = bool(action_order_id(turn) and action.get("type") != "confirm") or bool(
+        turn.understanding.entities.order_id)
+    if review and (claim_action or named or answer == "yes"):
+        await turn.assess_risk(oid, "NOT_RECEIVED", decision.get("max_amount", 0))
+        return _review_outcome(turn, view, "NOT_RECEIVED", claim, decision, retrieval, facts)
     if not claim_action and answer != "yes":
         amount = decision.get("max_amount", 0)
         pending = new_pending("confirm_refund", intent=Intent.ORDER_NOT_RECEIVED, order_id=oid, minutes=15,
-                              reason="NOT_RECEIVED", amount=amount)
+                              reason="NOT_RECEIVED", amount=amount, review=review)
         method = "WALLET_CREDIT" if view.get("payment_method") == "COD" else "ORIGINAL_PAYMENT"
-        confirm_label = f"Ajukan refund {rupiah(amount)}" if lang == "id" else f"Request a {rupiah(amount)} refund"
+        if review:  # above the AI limit: a person decides, so no amount is promised
+            confirm_label = "Ya, pesanan ini" if lang == "id" else "Yes, this order"
+        else:
+            confirm_label = f"Ajukan refund {rupiah(amount)}" if lang == "id" else f"Request a {rupiah(amount)} refund"
         return Outcome(
-            kind="needs_info", template="confirm_not_received", cards=[order_card(view, lang)],
+            kind="needs_info", template="confirm_not_received_review" if review else "confirm_not_received",
+            cards=[order_card(view, lang)],
             vars={"order_id": oid, "merchant": view.get("merchant"),
                   "delivered": wib_datetime(view.get("delivered_at"), lang),
                   "recipient": ((f", diterima oleh {recipient}" if lang == "id" else f", received by {recipient}")
@@ -528,9 +536,9 @@ async def order_not_received(turn: TurnContext) -> Outcome:
                             "order_id": oid}}],
             pending_action=pending, clear_pending=False,
             guidance="Show the order that is marked delivered and ask the customer to confirm it is the one they did "
-                     "not receive before filing the refund (buttons). Suggest checking with family, neighbours or the "
-                     "building's security first, as the delivery policy recommends. Do NOT say a refund was "
-                     "made.", **base)
+                     "not receive before " + ("passing it to the team for review" if review else "filing the refund")
+                     + " (buttons). Suggest checking with family, neighbours or the building's security first, as the "
+                       "delivery policy recommends. Do NOT say a refund was made.", **base)
     return await _attempt_refund(turn, view, "NOT_RECEIVED", lines=[], claim=claim, decision=decision,
                                  retrieval=retrieval, facts=facts)
 

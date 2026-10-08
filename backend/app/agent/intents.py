@@ -168,7 +168,10 @@ def extract_entities(text: str) -> Entities:
                   r"tidak dikirim|rusak|pecah|retak|penyok|bocor|mati|cacat|broken|damaged|is damaged|basi|tumpah)\b",
                   low)
     if m:
-        cand = re.sub(r"^.*\b(?:pesanan|order|my order|paket)\s+(?:saya\s+)?(?:ord-?\d+\s*)?[:,]?\s*", "", m.group(1))
+        # "es jeruk di pesanan ORD-51001 tidak ada": the thing before "di pesanan" is the missing item
+        where = re.match(r"^\W*(.+?)\s+di\s+(?:dalam\s+)?(?:pesanan|paket|order|kotak|box|kiriman)\b", m.group(1))
+        cand = where.group(1) if where else re.sub(
+            r"^.*\b(?:pesanan|order|my order|paket)\s+(?:saya\s+)?(?:ord-?\d+\s*)?[:,]?\s*", "", m.group(1))
         cand = re.sub(r"\b(saya|aku|my|nya|yang|the|di|dalam|ada|satu|dua|tiga|dari|of|one|two|\d+)\b", " ", cand)
         cand = re.sub(r"\s+", " ", cand).strip(" ,.:")
         if 0 < len(cand) < 40:
@@ -185,6 +188,17 @@ _THINGS = (r"item|barang|produk|isi|minuman|minum|lauk|nasi|menu|sepatu|baju|kao
 _ITEM_WORDS = rf"(?:{_THINGS}|pesanan|paket|makanan)"  # "… tidak ada di paket" = an item missing from the package
 _ITEM_SUBJECT = rf"(?:{_THINGS})"  # "<item> tidak ada" (a missing *package* is the not-received flow instead)
 _NOT_SHORT = r"(?!\s+(?:matang|enak|sopan|jelas|puas|ramah|cepat|bagus|segar|panas|dingin|ajar))"
+# The driver / courier cannot be reached ("driver tidak bisa dihubungi", "the driver can't be reached", "susah
+# menghubungi kurir"): the order's status when it is about the customer's own order, otherwise a policy question.
+_UNREACHABLE = (
+    r"(?:kurir|driver|ojol|courier|rider)\w*\b.{0,40}\b(?:can'?t|cannot|can not|couldn'?t)\s+be\s+(?:reached|contacted|"
+    r"called)|(?:kurir|driver|ojol|courier|rider)\w*\b.{0,30}\b(?:isn'?t|is not|not|won'?t|doesn'?t|does not)\s+"
+    r"(?:answering|responding|picking up|reachable)|\bunreachable\b|(?:can'?t|cannot|couldn'?t|unable to)\s+"
+    r"(?:reach|contact|call)\s+(?:the\s+|my\s+)?(?:driver|courier|rider)|(?:tidak|gak|nggak|ga|belum|susah|sulit)\s+"
+    r"(?:bisa\s+)?(?:menghubungi|hubungi|nelpon|menelepon|kontak)\s+(?:ke\s+)?(?:driver|kurir|ojol)")
+_UNREACHABLE_RX = re.compile(_UNREACHABLE + r"|(?:kurir|driver|ojol|courier)\w*\b.{0,40}\b(?:gak|tidak|nggak|ga|"
+                             r"belum|not)\s+(?:bisa\s+)?(?:balas|bales|respon|merespon|angkat|ngangkat|jawab|dihubungi|"
+                             r"reply|respond|answer)", re.IGNORECASE)
 _RULES: list[tuple[Intent, list[str]]] = [
     (Intent.SAFETY_LEGAL, [
         r"keracunan", r"food poisoning", r"\bpoisoned\b", r"\bpolisi\b", r"\bpolice\b", r"pengacara", r"\blawyer",
@@ -278,6 +292,10 @@ _RULES: list[tuple[Intent, list[str]]] = [
          r"makanan)\w*\b)(?:[a-z]+\s+){0,3}[a-z]+nya\s+(?:tidak ada|nggak ada|gak ada|ga ada|tdk ada|hilang|"
          r"ketinggalan|lupa dikirim|tidak dikirim|gak dikirim|ga dikirim)\b"),
         r"\bketinggalan\b",
+        # "es jeruk di pesanan ORD-51001 tidak ada", "sendoknya di dalam paket hilang"
+        (r"^\W*(?!(?:paket|pesanan|akun|saldo|uang|dana|refund|voucher|promo|kode|order|resi|kurir|driver|"
+         r"makanan)\w*\b)(?:[a-z]+\s+){1,4}di\s+(?:dalam\s+)?(?:pesanan|paket|kotak|box|kiriman|order)\b.{0,30}?"
+         r"\b(?:tidak ada|nggak ada|gak ada|ga ada|tdk ada|hilang|ketinggalan|tidak dikirim|gak dikirim)\b"),
         r"\bkurang\s+(?:\d+|satu|dua|tiga|lengkap|item|barang|porsi|pcs|biji)",
         _ITEM_SUBJECT + r"(?:nya)?\s+kurang\b" + _NOT_SHORT,
         r"(?:isi|paket|pesanan)\w*\b.{0,15}\b(?:tidak|kurang|gak|nggak|ga) lengkap", r"tidak lengkap",
@@ -370,7 +388,7 @@ _RULES: list[tuple[Intent, list[str]]] = [
         r"(?:pakai|pake|lewat|via|dengan|naik) (?:ekspedisi|kurir|jasa kirim)\s+(?:apa|mana)",
         r"\bekspedisi(?:nya)?\s+(?:apa|mana)\b", r"\b(?:statusnya|status order|order status)\b",
         (r"(?:kurir|driver|ojol|courier)\w*\b.{0,40}\b(?:gak|tidak|nggak|ga|belum|not)\s+(?:bisa\s+)?(?:balas|bales|"
-        r"respon|merespon|angkat|ngangkat|jawab|dihubungi|reply|respond|answer)")]),
+        r"respon|merespon|angkat|ngangkat|jawab|dihubungi|reply|respond|answer)"), _UNREACHABLE]),
     (Intent.REFUND_REQUEST, [
         r"\brefund", r"(?:minta|mau|want|ingin)\b.{0,15}\b(?:uang|dana|money)\b.{0,10}\b(?:kembali|back|balik)",
         r"\bretur\b", r"\breturn\b", r"\bkomplain\b", r"\bcomplain", r"ajukan (?:klaim|komplain)", r"\bklaim\b",
@@ -411,7 +429,10 @@ _POLICY_Q_RX = re.compile(
     r"\bkapan\b.{0,40}\b(?:otomatis|bisa|boleh|harus|muncul|berlaku)\b|"
     r"\bapa (?:itu|bedanya|saja|syarat|yang terjadi)\b|"
     r"\b(?:kebijakan|aturan|syarat|ketentuan|policy|terms|garansi|warranty)\b|"
-    r"\b(?:bisa|boleh|can|may)\s+(?:\w+\s+)?(?:pesanan|order|barang|paket)\s+yang\b|^\W*(?:bisa|boleh)\b",
+    r"\b(?:bisa|boleh|can|may)\s+(?:\w+\s+)?(?:pesanan|order|barang|paket)\s+yang\b|^\W*(?:bisa|boleh)\b|"
+    # "Kompensasi kalau makanan terlambat?", "Kalau driver tidak bisa dihubungi gimana?", "What if my food is late?"
+    r"\b(?:kompensasi|ganti rugi|compensation|compensated)\b|"
+    r"^\W*(?:kalau|kalo|klo|jika|jikalau|bila|apabila|seandainya|misalnya|what if|if)\b|\bwhat happens if\b",
     re.IGNORECASE)
 _REQUEST_RX = re.compile(r"\b(?:mau|ingin|pengen|minta|tolong|mohon|want|need|please|pls|i'd like|would like)\b",
                          re.IGNORECASE)
@@ -423,6 +444,13 @@ _POSSESSIVE_RX = re.compile(
     r"\bmy\s+(?:\w+\s+)?(?:item|order|package|parcel|food|product|shoes|phone)\b|\b(?:pesananku|paketku|barangku)\b",
     re.IGNORECASE)
 _HOW_TO_RX = re.compile(r"\b(?:cara|caranya|how (?:do|can|to|does))\b", re.IGNORECASE)
+# A hypothetical question ("What if …?", "What happens if …", "Seandainya …?"). A leading "kalau" stays a problem
+# statement ("kalau pesanan saya belum datang gimana?" usually means "my order hasn't come, what now?").
+_HYPOTHETICAL_RX = re.compile(r"^\W*(?:what if|if|seandainya|andaikan|misalnya|jikalau)\b|\bwhat happens if\b|"
+                              r"\bapa yang terjadi (?:jika|kalau|bila|apabila)\b", re.IGNORECASE)
+# "drivernya", "kurirnya", "my driver": a specific courier of the customer's own order.
+_OWN_COURIER_RX = re.compile(r"\b(?:driver|kurir|ojol|courier|rider)(?:nya|ku)\b|\bmy (?:driver|courier|rider)\b",
+                             re.IGNORECASE)
 # "Paket ditandai tiba tapi tidak ada": the package itself is missing (not one item from inside it).
 _MARKED_DELIVERED_RX = re.compile(
     r"(?:ditandai|tercatat|statusnya|status)?\s*(?:sudah\s+)?(?:tiba|selesai|delivered|terkirim|sampai|diterima)\b.{0,40}"
@@ -504,12 +532,18 @@ def classify(text: str) -> tuple[Intent, list[Intent], float]:
     # Asking about the CS's working hours is a question, not a handoff request.
     if primary == Intent.HUMAN_REQUEST and _CS_HOURS_RX.search(low) and question and not _REQUEST_RX.search(low):
         return Intent.FAQ, [], 0.6
+    # "Driver tidak bisa dihubungi" / "The driver cannot be reached" said in general (no order, no "my driver",
+    # no "drivernya") is answered from the delivery policy; the FAQ answer offers the customer's active orders.
+    if primary == Intent.ORDER_STATUS and _UNREACHABLE_RX.search(low) and not has_order and not (
+            _POSSESSIVE_RX.search(low) or _FIRST_PERSON_RX.search(low) or _OWN_COURIER_RX.search(low)):
+        return Intent.FAQ, secondary, 0.6
     # A general policy / how-to question ("berapa lama proses refund?", "bagaimana cara retur barang?",
     # "How do I return a damaged item?") is answered from the knowledge base, unless it names an order, makes a
     # request ("saya mau…") or states the customer's own problem ("barang saya rusak, …").
     if primary in (Intent.REFUND_REQUEST, Intent.CANCEL_ORDER, Intent.ORDER_STATUS, Intent.REFUND_STATUS,
                    *CLAIM_INTENTS) and policy_q and not has_order and not _REQUEST_RX.search(low):
-        own_problem = primary in CLAIM_INTENTS and bool(
+        # "What happens if my food arrives late?" is hypothetical: never a claim, even about "my" order
+        own_problem = primary in CLAIM_INTENTS and not (_HYPOTHETICAL_RX.search(low) and question) and bool(
             _POSSESSIVE_RX.search(low) or (_FIRST_PERSON_RX.search(low) and not _HOW_TO_RX.search(low)))
         if not own_problem:
             return Intent.FAQ, secondary, 0.6

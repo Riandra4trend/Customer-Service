@@ -179,6 +179,10 @@ class TurnRunner:
             )
             turn.internal["previous_intent"] = snapshot["previous_intent"]
             turn.internal.update(flags)
+            if und.source == "fallback" and tracker.errors and get_providers().llm.available:
+                # Gemini just failed this turn (overload, timeout, quota): don't spend another deadline on the
+                # reply — the deterministic template answers right away.
+                turn.internal["llm_failed"] = True
             if pre.injection or und.injection_attempt:
                 async with session_scope() as db:
                     await audit(db, Actor(type="customer", id=customer.id, customer_id=customer.id),

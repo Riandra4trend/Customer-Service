@@ -440,6 +440,8 @@ async def _check_voucher(ctx: ToolContext, args: dict[str, Any]) -> dict[str, An
     elif last is not None:
         subtotal, merchant_id, payment_method = last.cart_subtotal, last.merchant_id, last.payment_method
         vertical = getattr(last, "vertical", None)
+    if vertical is None and args.get("vertical") in ("MARKET", "FOOD"):
+        vertical = args["vertical"]  # the service the customer says they used it for ("... buat pesan makanan")
     customer = await commerce.get_customer(ctx.db, customer_id)
     stats = await commerce.customer_stats(ctx.db, customer) if customer else None
     uses = sum(1 for a in await commerce.get_voucher_attempts(ctx.db, customer_id, voucher.code, limit=50)
@@ -466,7 +468,10 @@ register(Tool(
                 "usage limits, quota, Belanja/Makanan) against the customer's order or last attempt.",
     parameters=_obj({"code": {"type": "string", "maxLength": 40}, "order_id": ORDER_ID,
                      "kind": {"type": "string", "enum": ["FIXED", "PERCENT", "FREE_DELIVERY"],
-                              "description": "Without a code: only look at failed attempts with this voucher type"}}),
+                              "description": "Without a code: only look at failed attempts with this voucher type"},
+                     "vertical": {"type": "string", "enum": ["MARKET", "FOOD"],
+                                  "description": "The service the customer tried it on (Belanja=MARKET, "
+                                                 "Makanan=FOOD) when there is no order or recorded attempt"}}),
     output={"valid": "bool", "failed_condition": "str|null", "conditions": "list"},
     risk="read", actors=AI_AGENT, permission=Perm.ORDER_READ, handler=_check_voucher, llm_exposed=True,
     display={"id": "Memeriksa voucher", "en": "Checking voucher"},
@@ -664,6 +669,8 @@ async def _cancel_order(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any
     except PaymentProviderError as exc:
         raise ToolFailure("The payment provider could not refund the cancelled order right now",
                           retryable=True) from exc
+    if refund is not None and ctx.conversation_id and getattr(refund, "conversation_id", None) is None:
+        refund.conversation_id = ctx.conversation_id  # the claims page links the refund to this chat
     return {"status": "cancelled", "order_id": order.id, "refund": refund_view(refund) if refund else None,
             "policy_version": decision.policy_version, "decision_code": decision.decision_code,
             "_audit": {"order_id": order.id, "amount": refund.amount if refund else 0,

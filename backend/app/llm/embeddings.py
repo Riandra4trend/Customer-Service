@@ -57,7 +57,8 @@ class HashingEmbedder(EmbeddingProvider):
 
     Not a semantic model — it exists so the whole platform runs and is testable without any model download.
     Demos use fastembed; switching models requires a re-index (enforced by ``model_id``). The version in the id
-    follows the tokenizer: v2 = marketplace synonyms + whole phrase tokens.
+    follows the tokenizer: v2 = marketplace synonyms + whole phrase tokens; v3 = + cancel verb forms (batalkan,
+    batalin, cancelkan) and the food-delivery vocabulary (contact/cash/cold/stale/allergy/tip).
     """
 
     name = "local"
@@ -67,7 +68,7 @@ class HashingEmbedder(EmbeddingProvider):
 
     @property
     def model_id(self) -> str:
-        return f"local:hash-v2:{self.dim}"
+        return f"local:hash-v3:{self.dim}"
 
     def _bucket(self, feature: str) -> tuple[int, float]:
         h = hashlib.blake2b(feature.encode(), digest_size=8).digest()
