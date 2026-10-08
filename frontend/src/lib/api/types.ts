@@ -1091,3 +1091,281 @@ export interface ShopVouchersResponse {
   vertical?: Vertical | null;
   vouchers: ShopVoucher[];
 }
+
+// ============================================================================================
+// Catalog (/api/catalog) and checkout (/api/shop/checkout): api-commerce handoff sections 1 and 4
+// ============================================================================================
+/** Market item category or food dish slug (open union: drives the thumbnail tile). */
+export type CatalogCategorySlug = string;
+export type ProductTag = 'terlaris' | 'promo' | 'baru' | 'original' | (string & {});
+export type StoreSort = 'popular' | 'rating' | 'distance';
+export const STORE_SORTS: readonly StoreSort[] = ['popular', 'rating', 'distance'];
+export type ProductSort = 'popular' | 'price_asc' | 'price_desc' | 'rating' | 'newest';
+export const PRODUCT_SORTS: readonly ProductSort[] = ['popular', 'newest', 'price_asc', 'price_desc', 'rating'];
+
+/** Store (MARKET) or restaurant (FOOD) card. Market: food fields null, `is_open` null. */
+export interface StoreCard {
+  id: string;
+  vertical: Vertical;
+  name: string;
+  badge: MerchantBadge | null;
+  city: string | null;
+  rating: number;
+  rating_count: number;
+  /** FOOD: "Ayam, Indonesia". */
+  cuisine: string | null;
+  prep_minutes: number | null;
+  distance_km: number | null;
+  /** MARKET: Reguler shipping; FOOD: delivery fee by distance. */
+  delivery_fee_estimate: IDR | null;
+  eta_minutes_estimate: number | null;
+  /** "08.00–22.00" (en dash). */
+  open_hours: string | null;
+  /** FOOD only: open now by WIB hours (informational, checkout does not enforce it). */
+  is_open: boolean | null;
+  followers: number | null;
+  product_count: number;
+}
+
+export interface ProductCard {
+  id: string;
+  merchant_id: string;
+  vertical: Vertical;
+  name: string;
+  category: CatalogCategorySlug;
+  /** Menu section / store shelf display name. */
+  section: string | null;
+  price: IDR;
+  /** Strike-through price (promo). */
+  original_price: IDR | null;
+  discount_percent: number | null;
+  rating: number;
+  rating_count: number;
+  sold_count: number;
+  /** Can be ordered now (false: "Habis" / "Stok habis"). */
+  available: boolean;
+  tags: ProductTag[];
+  /** Variant picker (market) / option sheet (food) before adding to the cart. */
+  has_options: boolean;
+  store_name: string;
+  store_city?: string | null;
+  store_badge?: MerchantBadge | null;
+}
+
+export interface CatalogCategory {
+  slug: string;
+  label: string;
+  label_en: string;
+  count: number;
+}
+
+/** Option value as the catalog labels it; `price` is added to the unit price when chosen. */
+export interface ProductOptionValue {
+  label: string;
+  price: IDR;
+}
+
+/** Normalised option group: `required` = at least one; `multi` false = exactly one; `max` caps multi. */
+export interface ProductOptionGroup {
+  name: string;
+  required: boolean;
+  multi: boolean;
+  max: number | null;
+  values: ProductOptionValue[];
+}
+
+export interface ProductDetail extends ProductCard {
+  description: string | null;
+  options: ProductOptionGroup[];
+  /** Market stock (null = not tracked, food). */
+  stock: number | null;
+  /** min(99, stock); 0 when sold out. */
+  max_quantity: number;
+  store: StoreCard;
+  more_from_store: ProductCard[];
+}
+
+export interface StoreSection {
+  name: string;
+  products: ProductCard[];
+}
+
+export interface StoreDetail extends StoreCard {
+  description: string | null;
+  sections: StoreSection[];
+  /** The store's own vouchers ("Voucher Toko"). */
+  vouchers: ShopVoucher[];
+}
+
+export interface CatalogHome {
+  vertical: Vertical;
+  /** MARKET: item categories; FOOD: cuisine chips. */
+  categories: CatalogCategory[];
+  /** FOOD only: dish categories. */
+  dish_categories?: CatalogCategory[];
+  featured: ProductCard[];
+  stores: StoreCard[];
+  store_total?: number;
+  promos: ShopVoucher[];
+}
+
+export interface StoreListResponse {
+  stores: StoreCard[];
+  total: number;
+  limit?: number;
+  offset?: number;
+}
+
+export interface ProductListResponse {
+  products: ProductCard[];
+  total: number;
+  limit?: number;
+  offset?: number;
+}
+
+/** Chosen options by group label: single choice = a label, multi = labels. */
+export type CheckoutOptions = Record<string, string | string[]>;
+
+export interface CheckoutItemIn {
+  product_id: string;
+  quantity: number;
+  options?: CheckoutOptions;
+  /** FOOD: note for the restaurant (max 255). */
+  notes?: string;
+}
+
+export interface CheckoutGroupIn {
+  merchant_id: string;
+  items: CheckoutItemIn[];
+  /** MARKET: courier_id from the quote's shipping_options (omitted = Reguler). */
+  shipping_option?: string;
+}
+
+/** Body of POST /api/shop/checkout/quote (and of /checkout with `client_request_id`). */
+export interface CheckoutIn {
+  vertical: Vertical;
+  groups: CheckoutGroupIn[];
+  voucher_code?: string;
+  payment_method?: PaymentMethod;
+  /** Omitted = the customer's default address (max 255). */
+  address?: string;
+  /** Note for the seller / driver (max 500). */
+  notes?: string;
+}
+
+export interface PlaceOrderIn extends CheckoutIn {
+  payment_method: PaymentMethod;
+  client_request_id: string;
+}
+
+export interface ShippingOption {
+  courier_id: string;
+  name: string;
+  service: string;
+  code?: string | null;
+  fee: IDR;
+  eta_label: string;
+  eta_days?: number[] | null;
+}
+
+export interface QuoteItem {
+  product_id: string;
+  name: string;
+  variant: string | null;
+  quantity: number;
+  unit_price: IDR;
+  amount: IDR;
+  notes: string | null;
+  category?: string | null;
+  options?: Record<string, string[]>;
+}
+
+export interface QuoteGroup {
+  merchant: StoreCard;
+  items: QuoteItem[];
+  subtotal: IDR;
+  shipping_fee: IDR;
+  service_fee: IDR;
+  discount: IDR;
+  shipping_discount: IDR;
+  total: IDR;
+  eta_at: ISODateTime | null;
+  /** MARKET only, sorted by fee. */
+  shipping_options?: ShippingOption[];
+  /** MARKET: the courier this quote used. */
+  shipping_option?: string | null;
+}
+
+export interface QuoteVoucher {
+  code: string;
+  valid: boolean;
+  failed_condition: VoucherCondition | 'NOT_FOUND' | (string & {}) | null;
+  discount: IDR;
+  shipping_discount: IDR;
+  /** Localised sentence ("Voucher HEMAT50 dipakai: hemat Rp50.000" / "Minimal belanja Rp300.000, keranjang Rp39.000"). */
+  message: string;
+  title?: string | null;
+  discount_type?: VoucherDiscountType | null;
+  vertical?: Vertical | null;
+  conditions?: VoucherConditionResult[];
+}
+
+export interface QuoteTotals {
+  subtotal: IDR;
+  shipping_fee: IDR;
+  service_fee: IDR;
+  discount: IDR;
+  shipping_discount: IDR;
+  total: IDR;
+}
+
+export interface Quote {
+  vertical: Vertical;
+  groups: QuoteGroup[];
+  voucher: QuoteVoucher | null;
+  totals: QuoteTotals;
+  payment_methods: PaymentMethod[];
+  payment_method?: PaymentMethod | null;
+  address?: string | null;
+  notes?: string | null;
+}
+
+export interface PlacedOrder {
+  order_id: string;
+  status: OrderStatus;
+  vertical?: Vertical;
+  merchant_id: string;
+  store_name?: string;
+  total: IDR;
+  eta_at?: ISODateTime | null;
+  payment_due_at?: ISODateTime | null;
+  payment: { method: PaymentMethod; status: PaymentStatus; va_number: string | null; due_at: ISODateTime | null };
+}
+
+/** 200 of POST /api/shop/checkout (`created` false = an idempotent replay of the same client_request_id). */
+export interface CheckoutResult {
+  orders: PlacedOrder[];
+  created: boolean;
+  client_request_id: string;
+  total: IDR;
+}
+
+/** Checkout / quote error codes (api-commerce handoff section 4) on top of `ApiErrorCode`. */
+export type CheckoutErrorCode =
+  | 'invalid_request'
+  | 'empty_cart'
+  | 'duplicate_store'
+  | 'missing_request_id'
+  | 'product_unavailable'
+  | 'out_of_stock'
+  | 'checkout_in_progress'
+  | 'store_not_found'
+  | 'product_not_found'
+  | 'vertical_mismatch'
+  | 'multiple_restaurants'
+  | 'invalid_option'
+  | 'option_required'
+  | 'invalid_shipping_option'
+  | 'payment_method_not_allowed'
+  | 'voucher_invalid'
+  | 'rate_limited';

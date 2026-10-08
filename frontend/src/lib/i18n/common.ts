@@ -66,7 +66,6 @@ export const commonMessages = defineMessages({
     'demo.password': 'Kata sandi semua akun demo: {password}',
     'demo.staff': 'Staf',
     'demo.customers': 'Pelanggan',
-    'demo.samplePack': 'Pelanggan dari paket data contoh',
     'demo.fillPrefix': 'Isi formulir dengan akun',
 
     'action.retry': 'Coba lagi',
@@ -340,7 +339,6 @@ export const commonMessages = defineMessages({
     'demo.password': 'Password for every demo account: {password}',
     'demo.staff': 'Staff',
     'demo.customers': 'Customers',
-    'demo.samplePack': 'Customers from the sample data pack',
     'demo.fillPrefix': 'Fill in the form with',
 
     'action.retry': 'Try again',

@@ -192,6 +192,40 @@ export function setSelected(state: CartState, selected: boolean, target: { key?:
   };
 }
 
+/** "Beli Sekarang": tick only this MARKET line (the checkout then orders just it; the rest stays in the cart). */
+export function selectOnly(state: CartState, key: string): CartState {
+  return {
+    ...state,
+    market: state.market.map((g) => ({ ...g, lines: g.lines.map((l) => (l.selected === (l.key === key) ? l : { ...l, selected: l.key === key })) })),
+  };
+}
+
+/** What an edit may change on a line (the option sheet "Simpan perubahan", a note edited at checkout). */
+export type CartLinePatch = Partial<Pick<CartLine, 'quantity' | 'options' | 'variant' | 'notes' | 'unitPrice'>>;
+
+function patchLines(lines: readonly CartLine[], key: string, patch: CartLinePatch): CartLine[] {
+  const current = lines.find((l) => l.key === key);
+  if (!current) return [...lines];
+  const next: CartLine = { ...current, ...patch };
+  next.quantity = clampQuantity(next.quantity, next.maxQuantity);
+  next.key = cartLineKey(next.productId, next.options, next.notes);
+  const twin = next.key !== key ? lines.find((l) => l.key === next.key) : undefined;
+  if (!twin) return lines.map((l) => (l.key === key ? next : l));
+  // The edit made it identical to another line: one line with both quantities (where the other one was).
+  return lines
+    .filter((l) => l.key !== key)
+    .map((l) => (l.key === twin.key ? { ...l, ...patch, key: twin.key, quantity: clampQuantity(l.quantity + next.quantity, l.maxQuantity) } : l));
+}
+
+/**
+ * Edits one line in place (options, note, quantity, price). The line key follows the new options/note; when the
+ * edit makes it equal to another line of the same cart, the two merge.
+ */
+export function updateLine(state: CartState, vertical: Vertical, key: string, patch: CartLinePatch): CartState {
+  if (vertical === 'FOOD') return { ...state, food: { ...state.food, lines: patchLines(state.food.lines, key, patch) } };
+  return { ...state, market: state.market.map((g) => (g.lines.some((l) => l.key === key) ? { ...g, lines: patchLines(g.lines, key, patch) } : g)) };
+}
+
 /** After a successful MARKET checkout: drop the ordered (selected) lines, keep the rest. */
 export function clearMarket(state: CartState, options: { selectedOnly?: boolean } = {}): CartState {
   if (!options.selectedOnly) return { ...state, market: [] };

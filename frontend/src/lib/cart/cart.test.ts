@@ -12,7 +12,9 @@ import {
   readCart,
   removeLine,
   setLineQuantity,
+  selectOnly,
   setSelected,
+  updateLine,
   writeCart,
   type CartState,
 } from './cartStore';
@@ -126,5 +128,37 @@ describe('persistence', () => {
     expect(parseCart(JSON.stringify({ version: 2, market: [] }))).toEqual(EMPTY_CART);
     const odd = parseCart(JSON.stringify({ version: 1, market: [{ store: LUMO, lines: [{ key: 'x' }] }], food: { restaurant: GEPREK, lines: [] } }));
     expect(odd).toEqual(EMPTY_CART);
+  });
+});
+
+describe('edits (option sheet, Beli Sekarang)', () => {
+  it('re-keys a food line when its options or note change, and merges into an identical line', () => {
+    let r = addFoodLine(EMPTY_CART, GEPREK, geprek, { now: NOW });
+    r = addFoodLine(r.state, GEPREK, { ...geprek, options: { 'Level pedas': 'Level 5' }, notes: null, quantity: 2 }, { now: NOW });
+    const [first, second] = r.state.food.lines;
+    if (!first || !second) throw new Error('two lines expected');
+    const edited = updateLine(r.state, 'FOOD', first.key, { options: { 'Level pedas': 'Level 0' }, variant: 'Level 0', notes: '', unitPrice: 22000 });
+    expect(edited.food.lines).toHaveLength(2);
+    expect(edited.food.lines[0]).toMatchObject({ variant: 'Level 0', unitPrice: 22000, quantity: 1 });
+    expect(edited.food.lines[0]?.key).not.toBe(first.key);
+    // Same options and note as the second line: one line with both quantities.
+    const merged = updateLine(r.state, 'FOOD', first.key, { options: { 'Level pedas': 'Level 5' }, notes: null });
+    expect(merged.food.lines).toHaveLength(1);
+    expect(merged.food.lines[0]?.quantity).toBe(3);
+    expect(updateLine(r.state, 'FOOD', 'missing', { quantity: 5 }).food.lines).toEqual(r.state.food.lines);
+  });
+
+  it('clamps an edited quantity and edits market lines in their store', () => {
+    const s = addMarketLine(EMPTY_CART, LUMO, { ...mouse, maxQuantity: 3 }, NOW);
+    const key = s.market[0]?.lines[0]?.key ?? '';
+    expect(updateLine(s, 'MARKET', key, { quantity: 10 }).market[0]?.lines[0]?.quantity).toBe(3);
+  });
+
+  it('Beli Sekarang ticks only the bought line', () => {
+    let s = addMarketLine(EMPTY_CART, LUMO, mouse, NOW);
+    s = addMarketLine(s, ARKA, { productId: 'PRD-10305', name: 'Sepatu Lari', unitPrice: 459000, quantity: 1 }, NOW);
+    const shoe = s.market.find((g) => g.store.id === 'MER-03')?.lines[0]?.key ?? '';
+    const only = selectOnly(s, shoe);
+    expect(only.market.flatMap((g) => g.lines).filter((l) => l.selected).map((l) => l.productId)).toEqual(['PRD-10305']);
   });
 });

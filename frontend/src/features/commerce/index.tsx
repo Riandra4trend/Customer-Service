@@ -1,53 +1,31 @@
-import { Route, Routes, useParams } from 'react-router';
+import { Route, Routes } from 'react-router';
 import { NotFoundContent } from '../../app/pages/StatusPages';
-import { ComingSoon } from './ComingSoon';
+import { CartPage } from './cart/CartPage';
+import { CheckoutPage } from './checkout/CheckoutPage';
+import { FoodCheckoutPage } from './checkout/FoodCheckoutPage';
+import { FoodHomePage } from './food/FoodHomePage';
+import { RestaurantPage } from './food/RestaurantPage';
+import { ProductPage } from './shop/ProductPage';
+import { ShopHomePage } from './shop/ShopHomePage';
+import { StorePage } from './shop/StorePage';
 
 /*
  * Commerce area of the customer app (SPEC v2 section 10). app/router.tsx mounts these exports inside
- * <CustomerShell>, lazily, as ONE chunk; keep the export names and paths stable and replace the page components:
+ * <CustomerShell>, lazily, as ONE chunk; keep the export names and paths stable:
  *
- *   ShopRoutes      /shop/*   index                    Belanja home (search, categories, featured, stores)
- *                             store/:merchantId        toko page
+ *   ShopRoutes      /shop/*   index                    Belanja home (search, categories, promos, best sellers, stores, grid)
+ *                             store/:merchantId        toko page (vouchers, shelves, search, sort)
  *                             product/:productId       product page (variants, qty, Masukkan Keranjang / Beli Sekarang)
  *   FoodRoutes      /food/*   index                    Makanan home (cuisine chips, restaurant list)
- *                             restaurant/:merchantId   menu with sections, option sheet, sticky cart bar
+ *                             restaurant/:merchantId   menu with sections, option sheet, sticky cart bar (?item= opens a dish)
  *                             checkout                 food checkout (one restaurant)
- *   CartRoute       /cart                              keranjang (MARKET, grouped by store)
+ *   CartRoute       /cart                              keranjang (MARKET grouped by store + the FOOD cart)
  *   CheckoutRoute   /checkout                          marketplace checkout (one order per store)
  *
- * Shared pieces to reuse: cart store `useCart()` (lib/cart), shop queries `shopKeys` / `useVouchers` and
- * `ItemTile` (features/orders), `CustomerIcon` (app/shell/customerIcons), labels via `useLabels()`. After a
- * checkout invalidate `shopKeys.all` and go to `/orders/<id>` (one order) or `/orders` (several).
- * Pages use the shell's default `page` layout; call `useCustomerShellLayout('fill', ...)` only for full-height UIs.
+ * Data: catalog + quote + checkout in ./api (server is the source of truth for prices), pure rules in ./logic,
+ * the carts in lib/cart. After a checkout every `shopKeys.all` query refreshes and the customer lands on
+ * `/orders/<id>` (one order) or `/orders` (several).
  */
-
-function ShopHomePage() {
-  return <ComingSoon kind="shop" />;
-}
-
-function StorePage() {
-  const { merchantId } = useParams();
-  return <ComingSoon kind="store" id={merchantId} />;
-}
-
-function ProductPage() {
-  const { productId } = useParams();
-  return <ComingSoon kind="product" id={productId} />;
-}
-
-function FoodHomePage() {
-  return <ComingSoon kind="food" />;
-}
-
-function RestaurantPage() {
-  const { merchantId } = useParams();
-  return <ComingSoon kind="restaurant" id={merchantId} />;
-}
-
-function FoodCheckoutPage() {
-  return <ComingSoon kind="foodCheckout" />;
-}
-
 export function ShopRoutes() {
   return (
     <Routes>
@@ -71,9 +49,9 @@ export function FoodRoutes() {
 }
 
 export function CartRoute() {
-  return <ComingSoon kind="cart" />;
+  return <CartPage />;
 }
 
 export function CheckoutRoute() {
-  return <ComingSoon kind="checkout" />;
+  return <CheckoutPage />;
 }

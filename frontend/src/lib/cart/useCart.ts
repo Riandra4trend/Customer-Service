@@ -14,9 +14,12 @@ import {
   removeLine,
   setLineQuantity,
   setSelected,
+  selectOnly,
+  updateLine,
   writeCart,
   type AddFoodResult,
   type CartCounts,
+  type CartLinePatch,
   type CartState,
   type CartStore,
   type NewCartLine,
@@ -94,6 +97,10 @@ export interface CartApi {
   setSelected: (selected: boolean, target?: { key?: string; merchantId?: string }) => void;
   /** After checkout: MARKET (all, or only the ordered `selectedOnly` lines) / FOOD. */
   clear: (vertical: Vertical, options?: { selectedOnly?: boolean }) => void;
+  /** Edits a line in place (options / note / quantity / price); merges with an identical line. */
+  update: (vertical: Vertical, key: string, patch: CartLinePatch) => void;
+  /** MARKET "Beli Sekarang": tick only this line. */
+  selectOnly: (key: string) => void;
 }
 
 /**
@@ -122,6 +129,8 @@ export function useCart(): CartApi {
       remove: (vertical, key) => store.set(removeLine(store.get(), vertical, key)),
       setSelected: (selected, target) => store.set(setSelected(store.get(), selected, target)),
       clear: (vertical, options) => store.set(vertical === 'FOOD' ? clearFood(store.get()) : clearMarket(store.get(), options)),
+      update: (vertical, key, patch) => store.set(updateLine(store.get(), vertical, key, patch)),
+      selectOnly: (key) => store.set(selectOnly(store.get(), key)),
     }),
     [state, store],
   );
