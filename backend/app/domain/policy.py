@@ -4,9 +4,16 @@ Parameters come from the ACTIVE ``PolicyRuleSet`` per policy key (versioned, app
 defaults apply when no rule set exists and fill any key a rule set does not set. Every decision carries
 the policy version so it can be audited and cited.
 
+Two verticals, two rule books: marketplace orders (MARKET) use the ``refund`` / ``cancellation`` rule sets, food
+orders (FOOD) use ``refund_food`` / ``cancellation_food``; ``payment`` is shared. The engine picks the key from
+``order.vertical`` (``rules_key``) and applies the vertical's semantics: a late parcel is ``LATE_SHIPMENT`` after
+48 hours, a late meal ``SEVERELY_LATE`` after 45 minutes; a seller packing a parcel (``SELLER_PROCESSING``) and a
+restaurant cooking a meal (``RESTAURANT_PREPARING``) close self-service cancellation after their grace period.
+
 The ``decide_*`` / ``evaluate_*`` / ``claim_state`` functions are pure: they take already-loaded rules and
-rows, so list endpoints can evaluate many orders with one rules lookup. The ``check_*`` coroutines load
-what they need and are what tools call.
+rows, so list endpoints can evaluate many orders with one rules lookup (pass the order's own ``RuleSet``, or a
+``RuleBook`` that holds every rule set and picks per order). The ``check_*`` coroutines load what they need and
+are what tools call.
 """
 
 from __future__ import annotations
@@ -27,9 +34,10 @@ from app.domain.commerce import (
     claimed_quantities_from,
     get_refunds_for_order,
     now_utc,
+    order_vertical,
     rupiah,
 )
-from app.models import Order, OrderEventType, OrderStatus, PolicyRuleSet, Refund, Voucher
+from app.models import Order, OrderEventType, OrderStatus, PolicyRuleSet, Refund, Vertical, Voucher
 
 ITEM_REASONS = ("WRONG_ITEM", "MISSING_ITEM", "DAMAGED_ITEM", "NOT_AS_DESCRIBED")
 REFUND_REASONS = (*ITEM_REASONS, "NOT_RECEIVED")
@@ -48,7 +56,7 @@ DEFAULT_RULES: dict[str, dict[str, Any]] = {
     },
     "cancellation": {
         "free_cancel_statuses": [OrderStatus.AWAITING_PAYMENT, OrderStatus.PAID],
-        "processing_grace_minutes": 60,
+        "processing_grace_minutes": 60,  # after SELLER_PROCESSING
         "non_cancellable_statuses": [OrderStatus.SHIPPED, OrderStatus.DELIVERED, OrderStatus.COMPLETED],
     },
     "payment": {
@@ -57,8 +65,52 @@ DEFAULT_RULES: dict[str, dict[str, Any]] = {
         "duplicate_lookback_days": 30,  # how far back to look for a duplicate when no order is named
         "va_expiry_hours": 24,
     },
+    "refund_food": {
+        # wrong / missing / spilled within 24 h, quality (stale, cold, undercooked) within 12 h
+        "claim_window_hours": {"WRONG_ITEM": 24, "MISSING_ITEM": 24, "DAMAGED_ITEM": 24, "NOT_AS_DESCRIBED": 12,
+                               "NOT_RECEIVED": 24},
+        "auto_approve_max_amount": 75_000,
+        "photo_required_above": 30_000,
+        "high_value_order_threshold": 500_000,  # e.g. catering orders: always a human
+        "max_claims_per_order": 2,
+        "not_received_include_fees": True,
+        "severe_late_minutes": 45,  # PROCESSING/SHIPPED this long past the ETA = severely late: human
+    },
+    "cancellation_food": {
+        "free_cancel_statuses": [OrderStatus.AWAITING_PAYMENT, OrderStatus.PAID],
+        "processing_grace_minutes": 5,  # after RESTAURANT_ACCEPTED; later the kitchen is cooking
+        "non_cancellable_statuses": [OrderStatus.SHIPPED, OrderStatus.DELIVERED, OrderStatus.COMPLETED],
+    },
 }
-DEFAULT_VERSIONS = {"refund": "default", "cancellation": "default", "payment": "default"}
+DEFAULT_VERSIONS = {"refund": "default", "cancellation": "default", "payment": "default", "refund_food": "default",
+                    "cancellation_food": "default"}
+
+# Rule-set key per policy and vertical (payment rules are shared).
+RULE_KEYS: dict[str, dict[str, str]] = {
+    "refund": {Vertical.MARKET: "refund", Vertical.FOOD: "refund_food"},
+    "cancellation": {Vertical.MARKET: "cancellation", Vertical.FOOD: "cancellation_food"},
+    "payment": {Vertical.MARKET: "payment", Vertical.FOOD: "payment"},
+}
+# ``RuleSet.label`` prefix per key ("refund-policy v3.1", "food-refund-policy v2.0").
+_LABEL_PREFIXES = {"refund_food": "food-refund-policy", "cancellation_food": "food-cancellation-policy"}
+
+
+def rules_key(policy: str, vertical: str | None) -> str:
+    """The rule-set key of a policy (refund | cancellation | payment) for a vertical (None = MARKET)."""
+    keys = RULE_KEYS.get(policy)
+    if keys is None:
+        return policy
+    return keys.get((vertical or Vertical.MARKET).upper(), policy)
+
+
+def key_vertical(key: str) -> str:
+    """The vertical a rule-set key belongs to (``payment`` and unknown keys count as MARKET)."""
+    return Vertical.FOOD if key.endswith("_food") else Vertical.MARKET
+
+
+def policy_label(key: str, version: str) -> str:
+    """Audit label of a rule-set version, e.g. "refund-policy v3.1" or "food-refund-policy v2.0"."""
+    return f"{_LABEL_PREFIXES.get(key, f'{key}-policy')} v{version}"
 
 
 class RefundCode:
@@ -67,9 +119,11 @@ class RefundCode:
     ELIGIBLE = "ELIGIBLE"  # claim can go ahead (check requires_human)
     EVIDENCE_REQUIRED = "EVIDENCE_REQUIRED"  # eligible, but a photo/video of the item is needed first
     NEEDS_ITEM_SELECTION = "NEEDS_ITEM_SELECTION"  # multi-line order and no line identified
-    LATE_SHIPMENT = "LATE_SHIPMENT"  # SHIPPED, late_shipment_hours past the ETA: human + courier investigation
-    IN_TRANSIT = "IN_TRANSIT"  # SHIPPED, not late enough: not claimable yet, show tracking
-    ORDER_NOT_SHIPPED = "ORDER_NOT_SHIPPED"  # AWAITING_PAYMENT / PAID / PROCESSING
+    LATE_SHIPMENT = "LATE_SHIPMENT"  # market: SHIPPED, late_shipment_hours past the ETA: human + courier investigation
+    IN_TRANSIT = "IN_TRANSIT"  # market: SHIPPED, not late enough: not claimable yet, show tracking
+    SEVERELY_LATE = "SEVERELY_LATE"  # food: PROCESSING/SHIPPED severe_late_minutes past the ETA: human (delivery)
+    ORDER_IN_PROGRESS = "ORDER_IN_PROGRESS"  # food: being prepared / on the way, not late enough: show live status
+    ORDER_NOT_SHIPPED = "ORDER_NOT_SHIPPED"  # market: AWAITING_PAYMENT / PAID / PROCESSING; food: not yet accepted
     ORDER_COMPLETED = "ORDER_COMPLETED"  # buyer confirmed or auto-completed: no new complaints
     ORDER_CANCELLED = "ORDER_CANCELLED"
     OUTSIDE_CLAIM_WINDOW = "OUTSIDE_CLAIM_WINDOW"  # DELIVERED but the reason's window has passed
@@ -81,6 +135,17 @@ class RefundCode:
     UNSUPPORTED_REASON = "UNSUPPORTED_REASON"
 
 
+class CancelCode:
+    """``CancellationDecision.decision_code`` values (plus ``NOT_CANCELLABLE_<STATUS>``)."""
+
+    FREE_CANCELLATION = "FREE_CANCELLATION"  # AWAITING_PAYMENT / PAID: free, full refund of what was paid online
+    WITHIN_GRACE_PERIOD = "WITHIN_GRACE_PERIOD"  # PROCESSING inside the grace period: free, full refund
+    SELLER_PROCESSING = "SELLER_PROCESSING"  # market: packing for longer than the grace period (human may ask)
+    RESTAURANT_PREPARING = "RESTAURANT_PREPARING"  # food: cooking for longer than the grace period (human may ask)
+    ALREADY_CANCELLED = "ALREADY_CANCELLED"
+    NOT_CANCELLABLE_PREFIX = "NOT_CANCELLABLE_"  # + SHIPPED | DELIVERED | COMPLETED
+
+
 @dataclass
 class RuleSet:
     key: str
@@ -90,19 +155,85 @@ class RuleSet:
 
     @property
     def label(self) -> str:
-        return f"{self.key}-policy v{self.version}"
+        return policy_label(self.key, self.version)
+
+    @property
+    def vertical(self) -> str:
+        return key_vertical(self.key)
+
+
+def _rule_set(key: str, row: PolicyRuleSet | None) -> RuleSet:
+    if row is None:
+        return RuleSet(key, DEFAULT_VERSIONS[key], DEFAULT_RULES[key])
+    merged = {**DEFAULT_RULES[key], **(row.rules or {})}
+    return RuleSet(key, row.version_label, merged, row.linked_document_slug)
 
 
 async def load_rules(db: AsyncSession, key: str) -> RuleSet:
+    """The active rule set of one key (refund | cancellation | payment | refund_food | cancellation_food)."""
     row = (await db.execute(
         select(PolicyRuleSet).where(PolicyRuleSet.policy_key == key, PolicyRuleSet.status == "ACTIVE",
                                     PolicyRuleSet.effective_from <= now_utc())
         .order_by(PolicyRuleSet.effective_from.desc()).limit(1)
     )).scalar_one_or_none()
-    if row is None:
-        return RuleSet(key, DEFAULT_VERSIONS[key], DEFAULT_RULES[key])
-    merged = {**DEFAULT_RULES[key], **(row.rules or {})}
-    return RuleSet(key, row.version_label, merged, row.linked_document_slug)
+    return _rule_set(key, row)
+
+
+async def load_rules_for(db: AsyncSession, policy: str, vertical: str | None) -> RuleSet:
+    """The active rule set of a policy (refund | cancellation | payment) for a vertical."""
+    return await load_rules(db, rules_key(policy, vertical))
+
+
+@dataclass
+class RuleBook:
+    """Every active rule set, loaded with one query; picks the right one per order (mixed-vertical lists)."""
+
+    sets: dict[str, RuleSet] = field(default_factory=dict)
+
+    def get(self, key: str) -> RuleSet:
+        return self.sets.get(key) or _rule_set(key, None)
+
+    def for_vertical(self, policy: str, vertical: str | None) -> RuleSet:
+        return self.get(rules_key(policy, vertical))
+
+    def for_order(self, policy: str, order: Order) -> RuleSet:
+        return self.for_vertical(policy, order_vertical(order))
+
+    def refund(self, order: Order) -> RuleSet:
+        return self.for_order("refund", order)
+
+    def cancellation(self, order: Order) -> RuleSet:
+        return self.for_order("cancellation", order)
+
+    @property
+    def payment(self) -> RuleSet:
+        return self.get("payment")
+
+
+async def load_rulebook(db: AsyncSession) -> RuleBook:
+    """All active rule sets (latest effective version per key; defaults for keys without one)."""
+    rows = (await db.execute(
+        select(PolicyRuleSet).where(PolicyRuleSet.status == "ACTIVE", PolicyRuleSet.effective_from <= now_utc())
+        .order_by(PolicyRuleSet.effective_from.desc())
+    )).scalars().all()
+    chosen: dict[str, PolicyRuleSet] = {}
+    for row in rows:
+        chosen.setdefault(row.policy_key, row)
+    return RuleBook({key: _rule_set(key, chosen.get(key)) for key in DEFAULT_RULES})
+
+
+RulesLike = dict[str, Any] | RuleSet | RuleBook
+
+
+def _resolve(rules: RulesLike, policy: str, order: Order) -> RuleSet:
+    """A ``RuleSet`` for this order: a RuleBook picks by vertical; a plain dict fills missing keys from the
+    defaults of the order's vertical (so a partial override never breaks the engine)."""
+    if isinstance(rules, RuleBook):
+        return rules.for_order(policy, order)
+    if isinstance(rules, RuleSet):
+        return rules
+    key = rules_key(policy, order_vertical(order))
+    return RuleSet(key, DEFAULT_VERSIONS[key], {**DEFAULT_RULES[key], **rules})
 
 
 def ai_auto_refund_limit(rules: dict[str, Any]) -> int:
@@ -123,22 +254,33 @@ def _active_claims(refunds: Sequence[Refund]) -> list[Refund]:
                   key=lambda r: r.created_at)
 
 
+def _window_hours(rules: dict[str, Any], reason: str) -> int:
+    defaults = DEFAULT_RULES["refund"]["claim_window_hours"]
+    return int(rules["claim_window_hours"].get(reason, defaults.get(reason, 168)))
+
+
 # ------------------------------------------------------------------------------------------------
 # Claim windows and per-line claimable quantities (also used by the customer shop API)
 # ------------------------------------------------------------------------------------------------
 def complaint_deadline(order: Order, rules: dict[str, Any]) -> datetime | None:
-    """End of the item-complaint window; None unless the order is DELIVERED."""
+    """End of the item-complaint window (the longest item reason); None unless the order is DELIVERED."""
     if order.status != OrderStatus.DELIVERED or order.delivered_at is None:
         return None
-    hours = max(int(rules["claim_window_hours"].get(r, 168)) for r in ITEM_REASONS)
-    return order.delivered_at + timedelta(hours=hours)
+    return order.delivered_at + timedelta(hours=max(_window_hours(rules, r) for r in ITEM_REASONS))
 
 
 def not_received_deadline(order: Order, rules: dict[str, Any]) -> datetime | None:
-    """End of the "package marked delivered but not received" window; None unless DELIVERED."""
+    """End of the "marked delivered but not received" window; None unless DELIVERED."""
     if order.status != OrderStatus.DELIVERED or order.delivered_at is None:
         return None
-    return order.delivered_at + timedelta(hours=int(rules["claim_window_hours"].get("NOT_RECEIVED", 72)))
+    return order.delivered_at + timedelta(hours=_window_hours(rules, "NOT_RECEIVED"))
+
+
+def reason_deadlines(order: Order, rules: dict[str, Any]) -> dict[str, datetime]:
+    """End of the window of every claim reason (DELIVERED orders only; food quality closes after 12 hours)."""
+    if order.status != OrderStatus.DELIVERED or order.delivered_at is None:
+        return {}
+    return {r: order.delivered_at + timedelta(hours=_window_hours(rules, r)) for r in REFUND_REASONS}
 
 
 @dataclass
@@ -171,6 +313,8 @@ class ClaimState:
     claims_count: int
     fully_refunded: bool
     lines: dict[str, ClaimLine] = field(default_factory=dict)  # by item id, in order position
+    reason_deadlines: dict[str, datetime] = field(default_factory=dict)  # per claim reason (DELIVERED only)
+    open_reasons: list[str] = field(default_factory=list)  # reasons the buyer can choose right now
 
     def claimed_quantity(self, item_id: str) -> int:
         line = self.lines.get(item_id)
@@ -191,43 +335,57 @@ def _fully_refunded(order: Order, claims: Sequence[Refund]) -> bool:
                              or any(c.reason_code in WHOLE_ORDER_CLAIM_REASONS for c in claims))
 
 
-def claim_state(order: Order, refunds: Sequence[Refund], rules: dict[str, Any] | RuleSet,
-                now: datetime | None = None) -> ClaimState:
-    """Pure: ``refunds`` are the order's refunds (any reason/status), ``rules`` the refund rules."""
-    r = rules.rules if isinstance(rules, RuleSet) else rules
+def claim_state(order: Order, refunds: Sequence[Refund], rules: RulesLike, now: datetime | None = None) -> ClaimState:
+    """Pure: ``refunds`` are the order's refunds (any reason/status), ``rules`` the refund rules of the order's
+    vertical (a ``RuleSet``, its ``rules`` dict, or a ``RuleBook``)."""
+    r = _resolve(rules, "refund", order).rules
     now = now or now_utc()
     claims = _active_claims(refunds)
     lines = _claim_lines(order, claimed_quantities_from(order, claims))
     fully = _fully_refunded(order, claims)
     open_slot = len(claims) < int(r["max_claims_per_order"])
     c_deadline, nr_deadline = complaint_deadline(order, r), not_received_deadline(order, r)
+    deadlines = reason_deadlines(order, r)
+    any_line = any(line.claimable > 0 for line in lines.values())
+    can_report_nr = bool(nr_deadline and now <= nr_deadline and not fully and open_slot)
+    open_reasons: list[str] = []
+    if deadlines and not fully and open_slot:
+        open_reasons = [x for x in ITEM_REASONS if any_line and now <= deadlines[x]]
+        if can_report_nr:
+            open_reasons.append("NOT_RECEIVED")
     return ClaimState(
-        can_complain=bool(c_deadline and now <= c_deadline and not fully and open_slot
-                          and any(line.claimable > 0 for line in lines.values())),
-        complaint_deadline=c_deadline,
-        can_report_not_received=bool(nr_deadline and now <= nr_deadline and not fully and open_slot),
-        not_received_deadline=nr_deadline, claimed_amount=sum(c.amount for c in claims), claims_count=len(claims),
-        fully_refunded=fully, lines=lines,
+        can_complain=bool(c_deadline and now <= c_deadline and not fully and open_slot and any_line),
+        complaint_deadline=c_deadline, can_report_not_received=can_report_nr, not_received_deadline=nr_deadline,
+        claimed_amount=sum(c.amount for c in claims), claims_count=len(claims), fully_refunded=fully, lines=lines,
+        reason_deadlines=deadlines, open_reasons=open_reasons,
     )
 
 
 async def order_claim_state(db: AsyncSession, order: Order, now: datetime | None = None) -> ClaimState:
-    rs = await load_rules(db, "refund")
+    rs = await load_rules_for(db, "refund", order_vertical(order))
     return claim_state(order, await get_refunds_for_order(db, order.id), rs, now)
 
 
 def refund_policy_summary(rs: RuleSet) -> dict[str, Any]:
-    """Customer-safe summary of the active refund policy (shop order detail)."""
+    """Customer-safe summary of a refund rule set (shop order detail); windows in days and hours."""
     r = rs.rules
-    windows = r["claim_window_hours"]
-    return {
-        "version": rs.version, "label": rs.label, "document_slug": rs.document_slug,
-        "complaint_window_days": _days(max(int(windows.get(x, 168)) for x in ITEM_REASONS)),
-        "not_received_window_days": _days(int(windows.get("NOT_RECEIVED", 72))),
+    windows = {k: int(v) for k, v in r["claim_window_hours"].items()}
+    complaint_hours = max(windows.get(x, 168) for x in ITEM_REASONS)
+    nr_hours = windows.get("NOT_RECEIVED", 72)
+    out: dict[str, Any] = {
+        "version": rs.version, "label": rs.label, "document_slug": rs.document_slug, "vertical": rs.vertical,
+        "complaint_window_days": _days(complaint_hours), "not_received_window_days": _days(nr_hours),
+        "complaint_window_hours": complaint_hours, "not_received_window_hours": nr_hours,
+        "claim_window_hours": windows,
         "photo_required_above": int(r["photo_required_above"]), "auto_approve_limit": ai_auto_refund_limit(r),
         "max_claims_per_order": int(r["max_claims_per_order"]),
         "high_value_order_threshold": int(r["high_value_order_threshold"]),
     }
+    if "late_shipment_hours" in r:
+        out["late_shipment_hours"] = int(r["late_shipment_hours"])
+    if "severe_late_minutes" in r:
+        out["severe_late_minutes"] = int(r["severe_late_minutes"])
+    return out
 
 
 # ------------------------------------------------------------------------------------------------
@@ -251,7 +409,9 @@ class RefundDecision:
     already_refunded: int = 0  # active claim refunds on this order before this claim
     claim_deadline: str | None = None  # ISO end of this reason's window (DELIVERED orders)
     photo_required_above: int = 0
-    review_reason: str | None = None  # why a human decides: high_value_order | above_ai_limit | late_shipment
+    # why a human decides: high_value_order | above_ai_limit | late_shipment (market) | severe_late (food)
+    review_reason: str | None = None
+    vertical: str = Vertical.MARKET
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -264,7 +424,7 @@ def _item_tokens(text: str) -> set[str]:
 
 
 def match_items(order: Order, item_names: list[str] | None) -> list[dict[str, Any]]:
-    """Resolve free-text item mentions ("kaus kaki", "mouse hitam") to order lines by token overlap.
+    """Resolve free-text item mentions ("kaus kaki", "mouse hitam", "es teh") to order lines by token overlap.
 
     Returns one entry per matched line: {item_id, name, quantity (purchased), amount (whole line)}.
     """
@@ -358,36 +518,40 @@ def _claim_covering(claims: Sequence[Refund], item_ids: set[str]) -> Refund | No
 
 
 def decide_refund(
-    order: Order, reason_code: str, refunds: Sequence[Refund], rs: RuleSet, *,
+    order: Order, reason_code: str, refunds: Sequence[Refund], rs: RuleSet | RuleBook, *,
     items: list[dict[str, Any]] | None = None, item_names: list[str] | None = None, has_photo: bool = False,
     now: datetime | None = None,
 ) -> RefundDecision:
-    """Pure refund decision. ``refunds`` are the order's refunds (any reason and status).
+    """Pure refund decision. ``refunds`` are the order's refunds (any reason and status); ``rs`` is the refund
+    rule set of the order's vertical (or a ``RuleBook``).
 
     ``items`` are structured claim lines [{item_id?, name?, quantity?}] (the complaint wizard sends ids and
     quantities); ``item_names`` are free-text mentions from chat. A line without a quantity claims what is
     left of it. Several item claims per order are allowed until a line, the order or
     ``max_claims_per_order`` is exhausted.
     """
+    rs = _resolve(rs, "refund", order)
     r = rs.rules
     now = now or now_utc()
+    vertical = order_vertical(order)
     reason = REASON_ALIASES.get(reason_code, reason_code)
     claims = _active_claims(refunds)
     already = sum(c.amount for c in claims)
     high_value = order.total >= int(r["high_value_order_threshold"])
     ai_limit = ai_auto_refund_limit(r)
     facts: dict[str, Any] = {"order_status": order.status, "order_total": order.total,
-                             "already_refunded": already, "claims_count": len(claims)}
+                             "already_refunded": already, "claims_count": len(claims), "vertical": vertical}
     if high_value:
         facts["high_value"] = True
     deadline = None
     if order.status == OrderStatus.DELIVERED and order.delivered_at and reason in REFUND_REASONS:
-        deadline = order.delivered_at + timedelta(hours=int(r["claim_window_hours"].get(reason, 168)))
+        deadline = order.delivered_at + timedelta(hours=_window_hours(r, reason))
         facts["delivered_at"] = _iso(order.delivered_at)
         facts["claim_deadline"] = _iso(deadline)
-    base: dict[str, Any] = dict(reason_code=reason, policy_version=rs.label, policy_document=rs.document_slug,
-                                auto_approve_limit=ai_limit, already_refunded=already, claim_deadline=_iso(deadline),
-                                photo_required_above=int(r["photo_required_above"]), facts=facts)
+    base: dict[str, Any] = {"reason_code": reason, "policy_version": rs.label, "policy_document": rs.document_slug,
+                            "auto_approve_limit": ai_limit, "already_refunded": already,
+                            "claim_deadline": _iso(deadline), "photo_required_above": int(r["photo_required_above"]),
+                            "facts": facts, "vertical": vertical}
     existing = _refund_summary(claims[-1]) if claims else None
 
     def refuse(code: str, **extra: Any) -> RefundDecision:
@@ -402,12 +566,25 @@ def decide_refund(
     if order.status == OrderStatus.COMPLETED:
         facts["completed_at"] = _iso(order.completed_at)
         return refuse(RefundCode.ORDER_COMPLETED, existing_refund=existing)
-    if order.status == OrderStatus.SHIPPED:
+    if vertical == Vertical.FOOD and order.status in (OrderStatus.PROCESSING, OrderStatus.SHIPPED):
+        # the meal is being prepared or is on its way: nothing to claim yet unless it is severely late
+        if order.eta_at:
+            facts["eta_at"] = _iso(order.eta_at)
+            if now > order.eta_at:
+                facts["minutes_past_eta"] = int((now - order.eta_at).total_seconds() // 60)
+        severe = int(r.get("severe_late_minutes", DEFAULT_RULES["refund_food"]["severe_late_minutes"]))
+        if order.eta_at and now >= order.eta_at + timedelta(minutes=severe):
+            return RefundDecision(eligible=True, decision_code=RefundCode.SEVERELY_LATE,
+                                  max_amount=max(0, order.total - already), requires_human=True,
+                                  review_reason="severe_late", **base)
+        return refuse(RefundCode.ORDER_IN_PROGRESS)
+    if vertical != Vertical.FOOD and order.status == OrderStatus.SHIPPED:
         if order.eta_at:
             facts["eta_at"] = _iso(order.eta_at)
             if now > order.eta_at:
                 facts["hours_past_eta"] = int((now - order.eta_at).total_seconds() // 3600)
-        if order.eta_at and now >= order.eta_at + timedelta(hours=int(r["late_shipment_hours"])):
+        late_hours = int(r.get("late_shipment_hours", DEFAULT_RULES["refund"]["late_shipment_hours"]))
+        if order.eta_at and now >= order.eta_at + timedelta(hours=late_hours):
             return RefundDecision(eligible=True, decision_code=RefundCode.LATE_SHIPMENT,
                                   max_amount=max(0, order.total - already), requires_human=True,
                                   review_reason="late_shipment", **base)
@@ -483,7 +660,8 @@ async def check_refund_eligibility(
     db: AsyncSession, order: Order, reason_code: str, *, items: list[dict[str, Any]] | None = None,
     item_names: list[str] | None = None, has_photo: bool = False, now: datetime | None = None,
 ) -> RefundDecision:
-    rs = await load_rules(db, "refund")
+    """Refund decision with the active refund rules of the order's vertical."""
+    rs = await load_rules_for(db, "refund", order_vertical(order))
     return decide_refund(order, reason_code, await get_refunds_for_order(db, order.id), rs, items=items,
                          item_names=item_names, has_photo=has_photo, now=now)
 
@@ -494,54 +672,65 @@ async def check_refund_eligibility(
 @dataclass
 class CancellationDecision:
     allowed: bool
-    # FREE_CANCELLATION | WITHIN_GRACE_PERIOD | SELLER_PROCESSING | NOT_CANCELLABLE_<STATUS> | ALREADY_CANCELLED
+    # FREE_CANCELLATION | WITHIN_GRACE_PERIOD | SELLER_PROCESSING (market) | RESTAURANT_PREPARING (food)
+    # | NOT_CANCELLABLE_<STATUS> | ALREADY_CANCELLED  (see CancelCode)
     decision_code: str
     refund_amount: int
     policy_version: str
     requires_human_if_insisted: bool = False
     refund_method: str | None = None  # ORIGINAL_PAYMENT when money goes back; None when nothing was paid online
     grace_ends_at: str | None = None  # PROCESSING orders: end of the self-service cancellation window
+    vertical: str = Vertical.MARKET
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
 
 def _processing_started_at(order: Order) -> datetime | None:
-    return next((e.occurred_at for e in reversed(order.events)
-                 if e.event_type == OrderEventType.SELLER_PROCESSING), None)
+    """When the seller started packing (market) / the restaurant accepted the order (food)."""
+    started = (OrderEventType.RESTAURANT_ACCEPTED if order_vertical(order) == Vertical.FOOD
+               else OrderEventType.SELLER_PROCESSING)
+    return next((e.occurred_at for e in reversed(order.events) if e.event_type == started), None)
 
 
-def evaluate_cancellation(order: Order, rs: RuleSet, now: datetime | None = None) -> CancellationDecision:
-    """Pure cancellation decision for the order's current status."""
+def evaluate_cancellation(order: Order, rs: RuleSet | RuleBook, now: datetime | None = None) -> CancellationDecision:
+    """Pure cancellation decision for the order's current status (``rs``: the vertical's cancellation rules)."""
+    rs = _resolve(rs, "cancellation", order)
     r = rs.rules
     now = now or now_utc()
     status = order.status
+    vertical = order_vertical(order)
+
+    def decide(allowed: bool, code: str, refund: int = 0, **extra: Any) -> CancellationDecision:
+        return CancellationDecision(allowed, code, refund, rs.label, vertical=vertical, **extra)
+
     if status == OrderStatus.CANCELLED:
-        return CancellationDecision(False, "ALREADY_CANCELLED", 0, rs.label)
+        return decide(False, CancelCode.ALREADY_CANCELLED)
     if status in r["non_cancellable_statuses"]:
-        return CancellationDecision(False, f"NOT_CANCELLABLE_{status}", 0, rs.label)
+        return decide(False, f"{CancelCode.NOT_CANCELLABLE_PREFIX}{status}")
     paid_online = order.payment_method != "COD" and status != OrderStatus.AWAITING_PAYMENT
     refund = order.total if paid_online else 0
     method = "ORIGINAL_PAYMENT" if paid_online else None
     if status in r["free_cancel_statuses"]:
-        return CancellationDecision(True, "FREE_CANCELLATION", refund, rs.label, refund_method=method)
+        return decide(True, CancelCode.FREE_CANCELLATION, refund, refund_method=method)
     if status == OrderStatus.PROCESSING:
         started = _processing_started_at(order)
         grace_end = started + timedelta(minutes=int(r["processing_grace_minutes"])) if started else None
         if grace_end is None or now <= grace_end:
-            return CancellationDecision(True, "WITHIN_GRACE_PERIOD", refund, rs.label, refund_method=method,
-                                        grace_ends_at=_iso(grace_end))
-        # the seller is packing: self-service cancellation is closed, a human may ask the seller
-        return CancellationDecision(False, "SELLER_PROCESSING", 0, rs.label, requires_human_if_insisted=True,
-                                    grace_ends_at=_iso(grace_end))
-    return CancellationDecision(False, f"NOT_CANCELLABLE_{status}", 0, rs.label)
+            return decide(True, CancelCode.WITHIN_GRACE_PERIOD, refund, refund_method=method,
+                          grace_ends_at=_iso(grace_end))
+        # the seller is packing / the kitchen is cooking: self-service cancellation is closed, a human may ask
+        code = CancelCode.RESTAURANT_PREPARING if vertical == Vertical.FOOD else CancelCode.SELLER_PROCESSING
+        return decide(False, code, requires_human_if_insisted=True, grace_ends_at=_iso(grace_end))
+    return decide(False, f"{CancelCode.NOT_CANCELLABLE_PREFIX}{status}")
 
 
 async def check_cancellation(db: AsyncSession, order: Order, now: datetime | None = None) -> CancellationDecision:
-    return evaluate_cancellation(order, await load_rules(db, "cancellation"), now)
+    """Cancellation decision with the active cancellation rules of the order's vertical."""
+    return evaluate_cancellation(order, await load_rules_for(db, "cancellation", order_vertical(order)), now)
 
 
-def can_self_cancel(order: Order, rs: RuleSet, now: datetime | None = None) -> bool:
+def can_self_cancel(order: Order, rs: RuleSet | RuleBook, now: datetime | None = None) -> bool:
     """Whether the buyer may cancel right now without a human (shop UI ``can_cancel``)."""
     return evaluate_cancellation(order, rs, now).allowed
 
@@ -568,15 +757,18 @@ _METHOD_NAMES = {
     "en": {"EWALLET": "e-wallet", "CARD": "card", "BANK_TRANSFER": "bank transfer/virtual account",
            "COD": "cash on delivery"},
 }
+_VERTICAL_NAMES = {"id": {Vertical.MARKET: "Belanja", Vertical.FOOD: "Makanan"},
+                   "en": {Vertical.MARKET: "Shopping", Vertical.FOOD: "Food"}}
 _VOUCHER_TEXT = {
     "id": {"active": "Voucher aktif", "inactive": "Voucher sudah dinonaktifkan", "from": "Berlaku mulai {at}",
-           "until": "Berlaku hingga {at}", "min": "Minimal belanja {min}",
+           "until": "Berlaku hingga {at}", "vertical": "Khusus pesanan {name}", "min": "Minimal belanja {min}",
            "min_cart": "Minimal belanja {min}, keranjang {cart}",
            "merchant": "Hanya berlaku di toko tertentu", "method": "Hanya untuk pembayaran via {methods}",
            "new_user": "Khusus pesanan pertama pengguna baru", "limit": "Maksimal {n} kali pemakaian per akun",
            "quota": "Kuota promo"},
     "en": {"active": "Voucher is active", "inactive": "Voucher has been deactivated", "from": "Valid from {at}",
-           "until": "Valid until {at}", "min": "Minimum spend {min}", "min_cart": "Minimum spend {min}, cart {cart}",
+           "until": "Valid until {at}", "vertical": "Only for {name} orders", "min": "Minimum spend {min}",
+           "min_cart": "Minimum spend {min}, cart {cart}",
            "merchant": "Only valid at participating stores", "method": "Only for payment via {methods}",
            "new_user": "Only for a customer's first order", "limit": "Limit {n} use(s) per customer",
            "quota": "Promotion quota"},
@@ -592,11 +784,16 @@ def _when(dt: datetime, lang: str) -> str:
 
 def evaluate_voucher(voucher: Voucher, *, subtotal: int | None, merchant_id: str | None,
                      payment_method: str | None, customer_prior_orders: int, customer_uses: int,
-                     now: datetime | None = None, lang: str = "en") -> VoucherCheck:
-    """Check every voucher condition; ``lang`` (id|en) only changes the human-readable details."""
+                     now: datetime | None = None, lang: str = "en", vertical: str | None = None) -> VoucherCheck:
+    """Check every voucher condition; ``lang`` (id|en) only changes the human-readable details.
+
+    ``vertical`` is the vertical of the cart or order (MARKET | FOOD): a voucher bound to the other vertical
+    fails the VERTICAL condition; None leaves that condition unknown (``passed`` None, never a failure).
+    """
     now = now or now_utc()
-    t = _VOUCHER_TEXT["id" if lang == "id" else "en"]
-    methods = _METHOD_NAMES["id" if lang == "id" else "en"]
+    lang = "id" if lang == "id" else "en"
+    t = _VOUCHER_TEXT[lang]
+    methods = _METHOD_NAMES[lang]
     conds: list[dict[str, Any]] = []
 
     def add(name: str, ok: bool | None, detail: str) -> None:
@@ -605,6 +802,10 @@ def evaluate_voucher(voucher: Voucher, *, subtotal: int | None, merchant_id: str
     add("ACTIVE", voucher.active, t["active"] if voucher.active else t["inactive"])
     add("NOT_STARTED", now >= voucher.valid_from, t["from"].format(at=_when(voucher.valid_from, lang)))
     add("EXPIRED", now <= voucher.valid_until, t["until"].format(at=_when(voucher.valid_until, lang)))
+    voucher_vertical = getattr(voucher, "vertical", None)
+    if voucher_vertical:
+        add("VERTICAL", None if vertical is None else vertical.upper() == voucher_vertical,
+            t["vertical"].format(name=_VERTICAL_NAMES[lang].get(voucher_vertical, voucher_vertical)))
     if subtotal is None:
         add("MIN_SPEND", None, t["min"].format(min=rupiah(voucher.min_spend)))
     else:
@@ -625,5 +826,6 @@ def evaluate_voucher(voucher: Voucher, *, subtotal: int | None, merchant_id: str
         code=voucher.code, valid=failed is None, failed_condition=failed, conditions=conds,
         voucher={"code": voucher.code, "title": voucher.title, "min_spend": voucher.min_spend,
                  "valid_until": voucher.valid_until.isoformat(), "discount_type": voucher.discount_type,
-                 "discount_value": voucher.discount_value, "max_discount": voucher.max_discount},
+                 "discount_value": voucher.discount_value, "max_discount": voucher.max_discount,
+                 "vertical": voucher_vertical},
     )

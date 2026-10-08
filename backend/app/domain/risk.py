@@ -6,6 +6,10 @@ customer only ever see ``requires_review`` and a neutral message.
 Weights are tuned for marketplace basket sizes: a shopper with a normal history keeps getting instant
 refunds for a few honest claims, while repeated "package not received" claims, a high claim rate, an
 account under review or strong proof of delivery send the claim to a human (high risk: fraud review).
+
+Claim-history signals are counted within the claimed order's vertical (``customer_stats(..., vertical=)``):
+meals are ordered far more often than parcels and claimed for small amounts, so food claims do not make a
+regular shopper's parcel claims look suspicious (and vice versa). Account signals stay account-wide.
 """
 
 from __future__ import annotations
@@ -45,7 +49,7 @@ class RiskAssessment:
 async def assess_refund_risk(
     db: AsyncSession, *, customer: Customer, order: Order, reason_code: str, amount: int,
 ) -> RiskAssessment:
-    stats = await commerce.customer_stats(db, customer)
+    stats = await commerce.customer_stats(db, customer, vertical=commerce.order_vertical(order))
     score = 0.0
     signals: list[str] = []
 

@@ -1,8 +1,10 @@
 """Base demo data, loaded automatically on the first server start (``SEED_DEMO_DATA=true``).
 
-A general e-commerce marketplace: fictional stores, logistics companies and products, four shoppers and
-orders that cover every status and every main AI flow (each flow has its own untouched order). Times are
-minutes relative to loading time (negative = in the past), so the data always looks fresh after a reset.
+A super app with two verticals: a general e-commerce marketplace (MARKET — fictional stores, logistics companies
+and a product catalogue, ``catalog_data``) and online food delivery (FOOD — restaurants, menus and drivers,
+``food_data``). Four shoppers have orders that cover every status and every main AI flow of both verticals (each
+flow has its own untouched order). Times are minutes relative to loading time (negative = in the past), so the
+data always looks fresh after a reset.
 
 Besides the records this module holds small pure helpers (amounts, timeline, payments, refunds) that turn an
 order spec into what the loaders write. ``seed.py`` and ``sample_data.py`` use them, and so do the scenario
@@ -14,11 +16,15 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from app.domain.commerce import REFUND_REASON_LABELS, cancellation_description, rupiah
+from app.domain.checkout import PAYMENT_LABELS, created_description, service_fee
+from app.domain.commerce import cancellation_description, refund_reason_label, rupiah
+from app.seed import catalog_data as C
+from app.seed import food_data as F
 
 DEMO_PASSWORD = "Demo123!"
 MIN, HOUR, DAY = 1, 60, 24 * 60
-SERVICE_FEE = 1_000  # biaya layanan, flat per order
+SERVICE_FEE = 1_000  # biaya layanan of a marketplace order (FOOD_SERVICE_FEE for meals)
+FOOD_SERVICE_FEE = service_fee("FOOD")
 
 # Staff and base-pack customers. "note" (English) and "note_id" (Indonesian) are shown on the login page.
 DEMO_USERS = [
@@ -38,19 +44,25 @@ DEMO_USERS = [
     {"email": "viewer@cs.local", "name": "Vina Viewer", "role": "VIEWER", "note": "Read-only",
      "note_id": "Hanya bisa melihat"},
     {"email": "budi@example.com", "name": "Budi Santoso", "role": "CUSTOMER", "customer_id": "CUS-1001",
-     "note": "Showcase shopper: track a package, missing item, not received, damaged item + photo, late package, "
-             "cancel, double charge, voucher",
-     "note_id": "Pembeli utama: lacak paket, barang kurang, paket tidak diterima, barang rusak + foto, paket "
-                "terlambat, batal, tagihan ganda, voucher"},
+     "note": "Showcase for Shopping and Food: track a parcel or a driver, missing / wrong item, damaged item or "
+             "spilled soup + photo, not received, cancel (free / refused), late parcel, double charge, vouchers, "
+             "checkout + 'Lanjutkan status'",
+     "note_id": "Pembeli utama Belanja dan Makanan: lacak paket atau driver, barang/menu kurang atau salah, barang "
+                "rusak atau kuah tumpah + foto, pesanan tidak diterima, batal (gratis / ditolak), paket terlambat, "
+                "tagihan ganda, voucher, checkout + 'Lanjutkan status'"},
     {"email": "siti@example.com", "name": "Siti Rahayu", "role": "CUSTOMER", "customer_id": "CUS-1002",
-     "note": "Platinum: repeated delivery complaints, Rp8.999.000 laptop claim (needs a supervisor)",
-     "note_id": "Platinum: komplain keterlambatan berulang, klaim laptop Rp8.999.000 (butuh supervisor)"},
+     "note": "Platinum: repeated delivery complaints, Rp8.999.000 laptop claim (needs a supervisor), office catering "
+             "Rp1.012.500 (human review)",
+     "note_id": "Platinum: komplain keterlambatan berulang, klaim laptop Rp8.999.000 (butuh supervisor), katering "
+                "kantor Rp1.012.500 (ditinjau agen)"},
     {"email": "andi@example.com", "name": "Andi Wijaya", "role": "CUSTOMER", "customer_id": "CUS-1003",
-     "note": "Disputed 'not received' claim with a delivery photo: goes to fraud review",
-     "note_id": "Klaim 'paket tidak diterima' dengan foto pengantaran: diteruskan ke tinjauan tim"},
+     "note": "Disputed 'not received' claims with delivery photos (parcel and meal): go to fraud review",
+     "note_id": "Klaim 'tidak diterima' dengan foto pengantaran (paket dan makanan): diteruskan ke tinjauan tim"},
     {"email": "maya@example.com", "name": "Maya Lestari", "role": "CUSTOMER", "customer_id": "CUS-1004",
-     "note": "English, 3-day-old account: new-user voucher refused, cancel within the 60-minute grace period",
-     "note_id": "Bahasa Inggris, akun baru: voucher pengguna baru ditolak, batal dalam 60 menit pertama"},
+     "note": "English, 3-day-old account: new-user voucher refused, cancel within the 60-minute grace period, "
+             "missing drink refund",
+     "note_id": "Bahasa Inggris, akun baru: voucher pengguna baru ditolak, batal dalam 60 menit pertama, refund "
+                "minuman yang kurang di pesanan makanan"},
 ]
 
 CUSTOMERS = [
@@ -68,117 +80,86 @@ CUSTOMERS = [
      "language": "en", "age_days": 3},
 ]
 
-# Stores (toko). badge: OFFICIAL = Official Store, STAR = Star Seller, None = regular seller.
-MERCHANTS = [
+# Marketplace stores (toko). badge: OFFICIAL = Official Store, STAR = Star Seller, None = regular seller.
+MARKET_MERCHANTS = [
     {"id": "MER-01", "name": "Lumo Gadget Official", "badge": "OFFICIAL", "city": "Jakarta", "phone": "021-5550-0101",
-     "rating": 4.9},
+     "rating": 4.9, "rating_count": 18_230, "followers": 128_400, "open_hours": "08.00–21.00", "position": 1,
+     "description": "Toko resmi Lumo: earbuds, power bank, mouse dan aksesoris HP bergaransi resmi 12 bulan."},
     {"id": "MER-02", "name": "Rumah Rapi Store", "badge": "STAR", "city": "Bandung", "phone": "022-5550-0102",
-     "rating": 4.8},
+     "rating": 4.8, "rating_count": 9_870, "followers": 54_300, "open_hours": "08.00–20.00", "position": 2,
+     "description": "Perabot penyimpanan, lampu dan peralatan rumah yang rapi dan terjangkau."},
     {"id": "MER-03", "name": "Arka Sport", "badge": "OFFICIAL", "city": "Surabaya", "phone": "031-5550-0103",
-     "rating": 4.9},
+     "rating": 4.9, "rating_count": 25_640, "followers": 210_500, "open_hours": "08.00–21.00", "position": 3,
+     "description": "Toko resmi Arka: sepatu lari, sepatu futsal dan perlengkapan olahraga original."},
     {"id": "MER-04", "name": "Kain Nusantara", "badge": "STAR", "city": "Yogyakarta", "phone": "0274-555-0104",
-     "rating": 4.8},
+     "rating": 4.8, "rating_count": 5_420, "followers": 38_200, "open_hours": "09.00–20.00", "position": 4,
+     "description": "Batik tulis dan batik cap langsung dari perajin Yogyakarta dan Cirebon."},
     {"id": "MER-05", "name": "Dapur Bunda Shop", "badge": None, "city": "Jakarta", "phone": "021-5550-0105",
-     "rating": 4.6},
+     "rating": 4.6, "rating_count": 3_310, "followers": 12_800, "open_hours": "08.00–20.00", "position": 5,
+     "description": "Peralatan masak dan makan untuk dapur rumah tangga."},
     {"id": "MER-06", "name": "Glow Beauty ID", "badge": "STAR", "city": "Bandung", "phone": "022-5550-0106",
-     "rating": 4.8},
+     "rating": 4.8, "rating_count": 21_480, "followers": 96_700, "open_hours": "08.00–22.00", "position": 6,
+     "description": "Perawatan kulit lokal terdaftar BPOM: serum, toner, sunscreen dan paket hemat."},
     {"id": "MER-07", "name": "Buku Pelangi", "badge": None, "city": "Yogyakarta", "phone": "0274-555-0107",
-     "rating": 4.7},
+     "rating": 4.7, "rating_count": 2_460, "followers": 8_900, "open_hours": "09.00–21.00", "position": 7,
+     "description": "Toko buku: novel, buku pelajaran, buku anak dan buku resep."},
     {"id": "MER-08", "name": "Mainan Ceria", "badge": None, "city": "Semarang", "phone": "024-5550-0108",
-     "rating": 4.5},
+     "rating": 4.5, "rating_count": 1_870, "followers": 6_400, "open_hours": "09.00–20.00", "position": 8,
+     "description": "Mainan edukasi dan mainan anak yang aman, plus perlengkapan hobi."},
     {"id": "MER-09", "name": "Sora Home Living", "badge": "OFFICIAL", "city": "Tangerang", "phone": "021-5550-0109",
-     "rating": 4.8},
+     "rating": 4.8, "rating_count": 6_930, "followers": 72_100, "open_hours": "08.00–21.00", "position": 9,
+     "description": "Toko resmi Sora Home: furnitur kerja dan rumah dengan garansi rangka 2 tahun."},
     {"id": "MER-10", "name": "Toko Serba Ada Jaya", "badge": None, "city": "Jakarta", "phone": "021-5550-0110",
-     "rating": 4.4},
+     "rating": 4.4, "rating_count": 7_120, "followers": 4_300, "open_hours": "07.00–21.00", "position": 10,
+     "description": "Kebutuhan rumah sehari-hari: lampu, listrik, baterai dan perkakas."},
     {"id": "MER-11", "name": "Kopi Tani Nusantara", "badge": "STAR", "city": "Bandung", "phone": "022-5550-0111",
-     "rating": 4.9},
+     "rating": 4.9, "rating_count": 8_760, "followers": 41_900, "open_hours": "08.00–20.00", "position": 11,
+     "description": "Kopi dan teh langsung dari petani: biji kopi Gayo, Toraja, Lampung dan madu hutan."},
     {"id": "MER-12", "name": "Bayi Sehat Store", "badge": None, "city": "Surabaya", "phone": "031-5550-0112",
-     "rating": 4.7},
+     "rating": 4.7, "rating_count": 6_240, "followers": 15_600, "open_hours": "08.00–21.00", "position": 12,
+     "description": "Perlengkapan bayi: popok, botol susu, tisu basah dan perawatan bayi."},
     {"id": "MER-13", "name": "Sora Digital Official", "badge": "OFFICIAL", "city": "Jakarta",
-     "phone": "021-5550-0113", "rating": 4.9},
+     "phone": "021-5550-0113", "rating": 4.9, "rating_count": 9_420, "followers": 156_800,
+     "open_hours": "08.00–21.00", "position": 13,
+     "description": "Toko resmi Sora Digital: laptop, tablet, monitor dan aksesoris komputer bergaransi resmi."},
 ]
+# Every store of the base pack: marketplace stores, then the restaurants (vertical FOOD, badge FAVORITE or None).
+MERCHANTS = [*MARKET_MERCHANTS, *F.RESTAURANTS]
 
 # Logistics companies (ekspedisi). Tracking numbers are the code + 10 digits.
-COURIERS = [
-    {"id": "CRR-KLT", "name": "Kilat Kirim", "code": "KLT", "service": "Reguler", "phone": "021-5550-1100",
-     "rating": 4.7},
-    {"id": "CRR-ENX", "name": "Ekspres Nusantara", "code": "ENX", "service": "YES", "phone": "021-5550-2200",
-     "rating": 4.8},
-    {"id": "CRR-CPS", "name": "Cepat Sampai", "code": "CPS", "service": "Ekonomi", "phone": "021-5550-3300",
-     "rating": 4.5},
-    {"id": "CRR-ANI", "name": "Antar Instan", "code": "ANI", "service": "Same Day", "phone": "021-5550-4400",
-     "rating": 4.8},
+LOGISTICS_COURIERS = [
+    {"id": "CRR-KLT", "kind": "LOGISTICS", "name": "Kilat Kirim", "code": "KLT", "service": "Reguler",
+     "phone": "021-5550-1100", "rating": 4.7},
+    {"id": "CRR-ENX", "kind": "LOGISTICS", "name": "Ekspres Nusantara", "code": "ENX", "service": "YES",
+     "phone": "021-5550-2200", "rating": 4.8},
+    {"id": "CRR-CPS", "kind": "LOGISTICS", "name": "Cepat Sampai", "code": "CPS", "service": "Ekonomi",
+     "phone": "021-5550-3300", "rating": 4.5},
+    {"id": "CRR-ANI", "kind": "LOGISTICS", "name": "Antar Instan", "code": "ANI", "service": "Same Day",
+     "phone": "021-5550-4400", "rating": 4.8},
 ]
+# Every courier: logistics companies (market parcels), then the food delivery drivers (CRR-D01..D08).
+COURIERS = [*LOGISTICS_COURIERS, *F.DRIVERS]
 
-# Catalogue: key -> (store, name, unit price, category, SKU). Brands are fictional (Lumo, Arka, Sora, Glow…).
+# Product catalogue of every store (market products + restaurant menus). The sample pack's store (MER-14) is in
+# the catalogue too; its products are written together with the store by the sample pack.
+CATALOG: list[dict[str, Any]] = [*C.MARKET_PRODUCTS, *F.FOOD_PRODUCTS]
+PRODUCT_IDS: dict[str, str] = {p["key"]: p["id"] for p in CATALOG if p.get("key")}
+# Market order-line keys: key -> (store, name, unit price, category, SKU) (fictional brands: Lumo, Arka, Sora…).
 PRODUCTS: dict[str, tuple[str, str, int, str, str]] = {
-    "pods2": ("MER-01", "Earbuds TWS Lumo Pods 2", 289_000, "elektronik", "LMO-PODS2"),
-    "m2": ("MER-01", "Mouse Wireless Lumo M2", 119_000, "komputer", "LMO-M2"),
-    "usbc": ("MER-01", "Kabel Data USB-C 1m", 39_000, "aksesoris_hp", "LMO-USBC1"),
-    "mousepad": ("MER-01", "Mousepad Gaming XL", 65_000, "komputer", "LMO-PADXL"),
-    "powerbank": ("MER-01", "Power Bank Lumo 10000mAh", 199_000, "aksesoris_hp", "LMO-PB10"),
-    "charger": ("MER-01", "Charger Fast Charging 20W", 89_000, "aksesoris_hp", "LMO-CHG20"),
-    "case_x5": ("MER-01", "Casing HP Lumo X5 Silikon", 49_000, "aksesoris_hp", "LMO-X5-CASE"),
-    "sp_x5": ("MER-01", "Screen Protector Tempered Glass", 19_000, "aksesoris_hp", "LMO-X5-TG"),
-    "rak_sepatu": ("MER-02", "Rak Sepatu Susun 4", 129_000, "rumah", "RR-RAK4"),
-    "keranjang": ("MER-02", "Keranjang Lipat Serbaguna", 45_000, "rumah", "RR-KRJ"),
-    "lampu_meja": ("MER-02", "Lampu Meja Belajar LED", 139_000, "rumah", "RR-LMP"),
-    "ricecooker": ("MER-02", "Rice Cooker Digital 1.8L", 429_000, "dapur", "RR-RC18"),
-    "kaos": ("MER-03", "Kaos Polos Premium", 79_000, "fashion", "ARK-KAOS"),
-    "topi": ("MER-03", "Topi Baseball", 59_000, "fashion", "ARK-TOPI"),
-    "kaus_kaki": ("MER-03", "Kaus Kaki Sport isi 3", 35_000, "olahraga", "ARK-SOCK3"),
-    "botol": ("MER-03", "Botol Minum Termos 750ml", 89_000, "olahraga", "ARK-BTL750"),
-    "swift": ("MER-03", "Sepatu Lari Arka Swift", 459_000, "sepatu", "ARK-SWIFT"),
-    "jaket": ("MER-03", "Jaket Running Arka Windbreaker", 289_000, "olahraga", "ARK-WIND"),
-    "matras": ("MER-03", "Matras Yoga 6mm", 169_000, "olahraga", "ARK-YOGA6"),
-    "futsal": ("MER-03", "Sepatu Futsal Arka Strike", 329_000, "sepatu", "ARK-STRIKE"),
-    "batik_parang": ("MER-04", "Kemeja Batik Parang", 189_000, "fashion", "KN-PARANG"),
-    "kain_mega": ("MER-04", "Kain Batik Tulis Mega Mendung", 385_000, "fashion", "KN-MEGA"),
-    "outer_batik": ("MER-04", "Outer Batik Kimono", 229_000, "fashion", "KN-OUTER"),
-    "panci": ("MER-05", "Panci Set Anti Lengket 3 in 1", 259_000, "dapur", "DB-PANCI3"),
-    "piring": ("MER-05", "Piring Keramik Set 6 pcs", 135_000, "dapur", "DB-PRG6"),
-    "gelas": ("MER-05", "Gelas Kaca 350ml isi 6", 59_000, "dapur", "DB-GLS6"),
-    "spatula": ("MER-05", "Spatula Silikon", 25_000, "dapur", "DB-SPT"),
-    "wadah": ("MER-05", "Wadah Makanan Kedap Udara isi 3", 45_000, "dapur", "DB-WDH3"),
-    "serum": ("MER-06", "Serum Wajah Glow 30ml", 99_000, "kecantikan", "GLW-SRM30"),
-    "sunscreen": ("MER-06", "Sunscreen Glow SPF 50", 79_000, "kecantikan", "GLW-SPF50"),
-    "toner": ("MER-06", "Toner Glow Hydrating 100ml", 69_000, "kecantikan", "GLW-TNR100"),
-    "skincare_set": ("MER-06", "Paket Skincare Glow Brightening", 289_000, "kecantikan", "GLW-SET"),
-    "novel": ("MER-07", "Novel Senja di Pelabuhan", 98_000, "buku", "BP-NSP"),
-    "resep": ("MER-07", "Buku Resep Masakan Rumahan", 75_000, "buku", "BP-RMR"),
-    "python": ("MER-07", "Panduan Praktis Python untuk Pemula", 119_000, "buku", "BP-PY"),
-    "kamus": ("MER-07", "Kamus Inggris-Indonesia Lengkap", 125_000, "buku", "BP-KMS"),
-    "balok": ("MER-08", "Balok Susun Kreatif 500 pcs", 179_000, "hobi", "MC-BLK500"),
-    "puzzle": ("MER-08", "Puzzle Kayu Peta Indonesia", 99_000, "hobi", "MC-PZL"),
-    "rak_buku": ("MER-09", "Rak Buku Kayu 5 Susun", 649_000, "rumah", "SHL-RB5"),
-    "kursi": ("MER-09", "Kursi Kerja Ergonomis", 1_299_000, "rumah", "SHL-ERGO"),
-    "lampu_sensor": ("MER-10", "Lampu LED Sensor Gerak", 69_000, "rumah", "TSA-LSG"),
-    "bohlam": ("MER-10", "Lampu LED Bohlam 12W isi 4", 58_000, "rumah", "TSA-BHL4"),
-    "stopkontak": ("MER-10", "Stop Kontak 4 Lubang", 49_000, "rumah", "TSA-SK4"),
-    "senter": ("MER-10", "Senter LED Rechargeable", 89_000, "lainnya", "TSA-SNT"),
-    "masker": ("MER-10", "Masker Medis 3 Ply isi 50", 35_000, "kesehatan", "TSA-MSK50"),
-    "gayo": ("MER-11", "Biji Kopi Arabika Gayo 250g", 85_000, "makanan", "KTN-GAYO250"),
-    "teh": ("MER-11", "Teh Hijau Premium 100g", 55_000, "makanan", "KTN-TEH100"),
-    "madu": ("MER-11", "Madu Hutan Asli 500ml", 135_000, "makanan", "KTN-MADU500"),
-    "popok": ("MER-12", "Popok Bayi Celana L isi 30", 95_000, "ibu_bayi", "BSS-POPL30"),
-    "botol_susu": ("MER-12", "Botol Susu Bayi 250ml", 89_000, "ibu_bayi", "BSS-BTL250"),
-    "tisu_basah": ("MER-12", "Tisu Basah Bayi isi 3", 39_000, "ibu_bayi", "BSS-TB3"),
-    "termometer": ("MER-12", "Termometer Digital Bayi", 45_000, "kesehatan", "BSS-TRM"),
-    "sorabook": ("MER-13", "Laptop Sora Book 14", 8_999_000, "komputer", "SRD-BOOK14"),
-    "sleeve": ("MER-13", "Sleeve Laptop 14 inci", 129_000, "komputer", "SRD-SLV14"),
-    "soratab": ("MER-13", "Tablet Sora Tab 11", 3_299_000, "elektronik", "SRD-TAB11"),
-    "flanel": ("MER-14", "Kemeja Flanel Kotak", 159_000, "fashion", "DKB-FLANEL"),  # store of the sample pack
+    p["key"]: (p["merchant"], p["name"], p["price"], p["category"], p["sku"]) for p in C.MARKET_PRODUCTS if p["key"]
 }
+dish = F.dish  # food order lines (menu key, quantity, options, notes)
 
 
 def item(key: str, qty: int = 1, variant: str | None = None) -> dict[str, Any]:
-    """An order line from the catalogue: {key, store, name, qty, price, variant, category, sku}."""
+    """A market order line from the catalogue: {key, store, name, qty, price, variant, category, sku, product,
+    notes}."""
     store, name, price, category, sku = PRODUCTS[key]
     if variant:
         suffix = "-".join(re.sub(r"[^0-9A-Za-z]", "", part)[:4].upper() for part in variant.split(","))
         sku = f"{sku}-{suffix}"
     return {"key": key, "store": store, "name": name, "qty": qty, "price": price, "variant": variant,
-            "category": category, "sku": sku}
+            "category": category, "sku": sku, "product": PRODUCT_IDS[key], "notes": None}
 
 
 # ------------------------------------------------------------------------------------------------
@@ -191,9 +172,12 @@ def item(key: str, qty: int = 1, variant: str | None = None) -> dict[str, Any]:
 #   type, text)] for anything else, evidence (proof of delivery) + delivered_note, refunds, va (virtual
 #   account number), va_status (EXPIRED|VOIDED for unpaid cancelled orders), failed_payments [minutes],
 #   duplicate_payment, address (other delivery address). "purpose" documents what the order is for.
+#   Food orders (vertical "FOOD", built in food_data) use courier = the driver and the milestones accepted
+#   (RESTAURANT_ACCEPTED) / driver_at (DRIVER_ASSIGNED) / picked (PICKED_UP, the SHIPPED status) / out instead of
+#   packed / shipped / transit; their lines come from dish(...) and may carry notes.
 # Default "paid": EWALLET/CARD placed + 1 min, BANK_TRANSFER placed + 45 min, none for COD / unpaid.
 # ------------------------------------------------------------------------------------------------
-ORDERS = [
+MARKET_ORDERS = [
     # --- Budi: the showcase shopper (one untouched order per flow) -----------------------------------
     {"id": "ORD-10001", "customer": "CUS-1001", "merchant": "MER-02", "status": "SHIPPED", "method": "EWALLET",
      "purpose": "Track a package: courier, tracking number, ETA tomorrow, last hub",
@@ -420,32 +404,45 @@ ORDERS = [
      "items": [item("outer_batik", 1, "All size, Biru")], "fee": 22_000,
      "placed": -35, "paid": -34, "packed": -2, "eta": 4 * DAY},
 ]
+# Every order of the base pack: the marketplace orders above, then the food orders (food_data).
+ORDERS = [*MARKET_ORDERS, *F.BASE_FOOD_ORDERS]
 
+# "vertical": MARKET / FOOD binds a voucher to one vertical (VERTICAL condition); no vertical = valid for both.
 VOUCHERS = [
-    {"code": "HEMAT50", "title": "Diskon Rp50.000 min. belanja Rp300.000", "discount_type": "FIXED",
-     "discount_value": 50_000, "min_spend": 300_000, "days_active": 20, "days_valid": 30, "used_count": 2_340},
+    {"code": "HEMAT50", "title": "Diskon Rp50.000 min. belanja Rp300.000", "vertical": "MARKET",
+     "discount_type": "FIXED", "discount_value": 50_000, "min_spend": 300_000, "days_active": 20, "days_valid": 30,
+     "used_count": 2_340},
     {"code": "WELCOME25", "title": "Diskon 25% pengguna baru (maks. Rp50.000)", "discount_type": "PERCENT",
      "discount_value": 25, "max_discount": 50_000, "min_spend": 100_000, "new_user_only": True,
      "days_valid": 60, "used_count": 812},
-    {"code": "GRATISONGKIR", "title": "Gratis ongkir hingga Rp20.000", "discount_type": "FREE_DELIVERY",
-     "discount_value": 20_000, "max_discount": 20_000, "min_spend": 50_000, "days_valid": 30, "total_quota": 5_000,
-     "used_count": 5_000},
+    {"code": "GRATISONGKIR", "title": "Gratis ongkir hingga Rp20.000", "vertical": "MARKET",
+     "discount_type": "FREE_DELIVERY", "discount_value": 20_000, "max_discount": 20_000, "min_spend": 50_000,
+     "days_valid": 30, "total_quota": 5_000, "used_count": 5_000},
     {"code": "LUMO10", "title": "Diskon 10% Lumo Gadget Official (maks. Rp30.000, dompet digital)",
-     "discount_type": "PERCENT", "discount_value": 10, "max_discount": 30_000, "min_spend": 150_000,
-     "merchant_ids": ["MER-01"], "payment_methods": ["EWALLET"], "days_active": 10, "days_valid": 14,
-     "used_count": 431},
+     "vertical": "MARKET", "discount_type": "PERCENT", "discount_value": 10, "max_discount": 30_000,
+     "min_spend": 150_000, "merchant_ids": ["MER-01"], "payment_methods": ["EWALLET"], "days_active": 10,
+     "days_valid": 14, "used_count": 431},
     {"code": "PAYDAY20", "title": "Promo Gajian 20% (maks. Rp40.000)", "discount_type": "PERCENT",
      "discount_value": 20, "max_discount": 40_000, "min_spend": 200_000, "days_active": 37, "days_valid": -7,
      "used_count": 3_118},
+    {"code": "MAKANHEMAT", "title": "Hemat Rp15.000 pesan makanan (min. Rp50.000)", "vertical": "FOOD",
+     "discount_type": "FIXED", "discount_value": 15_000, "min_spend": 50_000, "days_active": 12, "days_valid": 30,
+     "used_count": 1_532},
+    {"code": "ONGKIRFOOD", "title": "Gratis ongkir makanan hingga Rp10.000", "vertical": "FOOD",
+     "discount_type": "FREE_DELIVERY", "discount_value": 10_000, "max_discount": 10_000, "min_spend": 40_000,
+     "days_active": 9, "days_valid": 21, "used_count": 2_847},
 ]
 
 # (customer, code, cart_subtotal, merchant, payment_method, status, failure_reason, minutes_ago).
-# An APPLIED attempt is linked to the customer's order that carries the same voucher code.
+# An APPLIED attempt is linked to the customer's order that carries the same voucher code; the attempt's
+# vertical is the store's.
 VOUCHER_ATTEMPTS = [
     ("CUS-1001", "LUMO10", 342_000, "MER-01", "EWALLET", "APPLIED", None, 3 * DAY + 5 * HOUR),
     ("CUS-1001", "HEMAT50", 240_000, "MER-06", "EWALLET", "REJECTED", "MIN_SPEND", 35),
     ("CUS-1004", "WELCOME25", 229_000, "MER-04", "CARD", "REJECTED", "NEW_USER_ONLY", 40),
     ("CUS-1002", "PAYDAY20", 368_000, "MER-06", "EWALLET", "REJECTED", "EXPIRED", 2 * DAY),
+    ("CUS-1001", "ONGKIRFOOD", 32_000, "MER-25", "EWALLET", "REJECTED", "MIN_SPEND", 2 * DAY + 3 * HOUR),
+    ("CUS-1002", "MAKANHEMAT", 98_000, "MER-25", "EWALLET", "APPLIED", None, 8 * DAY + 3 * HOUR),
 ]
 
 # Support cases with their chat history (same shape as sample_data.CASES). Keys: reference, customer, order,
@@ -467,15 +464,15 @@ PRIOR_CASES = [
                "Paket tertahan di hub transit Cikarang karena salah sortir"],
      "actions": ["Melacak paket bersama ekspedisi", "Pengantaran dijadwalkan ulang hari yang sama"],
      "next_step": "Pastikan paket diterima dan tawarkan kompensasi ongkir bila pelanggan meminta",
-     "messages": [(-20 * DAY - 8 * HOUR, "customer", "Paket ORD-20001 sudah lewat estimasi 3 hari tapi belum juga "
-                                                   "sampai. Tolong dicek."),
-                  (-20 * DAY - 8 * HOUR + 1, "ai", "Mohon maaf atas keterlambatannya, Kak Siti. Saya teruskan ke tim "
-                                                 "customer service agar paket Anda dilacak bersama ekspedisi."),
-                  (-20 * DAY - 8 * HOUR + 1, "system", "Percakapan diteruskan ke tim customer service. Nomor kasus: "
-                                                     "CS-SIT001."),
-                  (-20 * DAY - 7 * HOUR - 30, "agent", "Halo Kak Siti, saya Rina. Paket Anda tertahan di hub transit "
-                                                     "Cikarang karena salah sortir dan sudah dijadwalkan diantar hari "
-                                                     "ini. Mohon maaf atas ketidaknyamanannya."),
+     "messages": [(-20 * DAY - 8 * HOUR, "customer", ("Paket ORD-20001 sudah lewat estimasi 3 hari tapi belum juga "
+                                                      "sampai. Tolong dicek.")),
+                  (-20 * DAY - 8 * HOUR + 1, "ai", ("Mohon maaf atas keterlambatannya, Kak Siti. Saya teruskan ke tim "
+                                                    "customer service agar paket Anda dilacak bersama ekspedisi.")),
+                  (-20 * DAY - 8 * HOUR + 1, "system", ("Percakapan diteruskan ke tim customer service. Nomor kasus: "
+                                                        "CS-SIT001.")),
+                  (-20 * DAY - 7 * HOUR - 30, "agent", ("Halo Kak Siti, saya Rina. Paket Anda tertahan di hub transit "
+                                                        "Cikarang karena salah sortir dan sudah dijadwalkan diantar hari "
+                                                        "ini. Mohon maaf atas ketidaknyamanannya.")),
                   (-20 * DAY - 5 * HOUR, "system", "Kasus ditutup: informasi sudah diberikan.")]},
     {"reference": "CS-SIT002", "customer": "CUS-1002", "order": "ORD-20004", "queue": "delivery",
      "priority": "medium", "status": "OPEN", "intent": "COMPLAINT_ESCALATION", "reason": "severe_delay",
@@ -487,11 +484,11 @@ PRIOR_CASES = [
                "Kasus keterlambatan sebelumnya: CS-SIT001 (ORD-20001)"],
      "actions": ["Memeriksa status dan riwayat pelacakan paket"],
      "next_step": "Hubungi Kilat Kirim untuk posisi paket dan putuskan kompensasi sesuai S&K Kompensasi",
-     "messages": [(-2 * HOUR, "customer", "Paket ORD-20004 lagi-lagi terlambat, sudah lewat estimasi. Ini sudah "
-                                         "kesekian kalinya, saya minta kompensasi."),
-                  (-2 * HOUR + 1, "ai", "Mohon maaf, Kak Siti. Paket ORD-20004 masih dalam perjalanan dan sudah "
-                                       "melewati estimasi tiba. Permintaan kompensasi perlu diputuskan tim kami, "
-                                       "jadi saya teruskan ke agen customer service."),
+     "messages": [(-2 * HOUR, "customer", ("Paket ORD-20004 lagi-lagi terlambat, sudah lewat estimasi. Ini sudah "
+                                           "kesekian kalinya, saya minta kompensasi.")),
+                  (-2 * HOUR + 1, "ai", ("Mohon maaf, Kak Siti. Paket ORD-20004 masih dalam perjalanan dan sudah "
+                                         "melewati estimasi tiba. Permintaan kompensasi perlu diputuskan tim kami, "
+                                         "jadi saya teruskan ke agen customer service.")),
                   (-2 * HOUR + 1, "system", "Percakapan diteruskan ke tim customer service. Nomor kasus: CS-SIT002.")]},
     {"reference": "CS-SIT003", "customer": "CUS-1002", "order": None, "queue": "complaints", "priority": "low",
      "status": "PENDING_CUSTOMER", "intent": "COMPLAINT_ESCALATION", "reason": "customer_request",
@@ -503,12 +500,12 @@ PRIOR_CASES = [
      "actions": ["Agen menanyakan nomor pesanan yang dimaksud"],
      "next_step": "Tunggu balasan pelanggan, lalu proses kompensasi sesuai S&K Kompensasi",
      "note": "Menunggu pelanggan menyebutkan nomor pesanan. Jika ORD-20001, kompensasi voucher ongkir sesuai S&K.",
-     "messages": [(-4 * HOUR, "customer", "Keluhan kompensasi saya sebelumnya belum ditindaklanjuti. Saya mau bicara "
-                                         "dengan agen."),
+     "messages": [(-4 * HOUR, "customer", ("Keluhan kompensasi saya sebelumnya belum ditindaklanjuti. Saya mau bicara "
+                                           "dengan agen.")),
                   (-4 * HOUR + 1, "system", "Percakapan diteruskan ke tim customer service. Nomor kasus: CS-SIT003."),
                   (-4 * HOUR + 10, "system", "Rina dari tim customer service telah bergabung dalam percakapan."),
-                  (-4 * HOUR + 12, "agent", "Halo Kak Siti, saya Rina. Boleh sebutkan nomor pesanan yang dimaksud "
-                                           "agar kompensasinya bisa saya proses?")]},
+                  (-4 * HOUR + 12, "agent", ("Halo Kak Siti, saya Rina. Boleh sebutkan nomor pesanan yang dimaksud "
+                                             "agar kompensasinya bisa saya proses?"))]},
 ]
 
 CATEGORIES = [
@@ -540,10 +537,20 @@ KNOWLEDGE = [
      "category": "delivery", "audience": "INTERNAL", "versions": [("sop-delivery-dispute.md", "1.1", "2026-06-20")]},
     {"slug": "complaint-warranty-guide", "title": "Panduan Komplain dan Garansi Produk", "doc_type": "GUIDE",
      "category": "refund", "versions": [("complaint-warranty-guide.md", "1.0", "2026-08-01")]},
+    # food delivery (vertical FOOD)
+    {"slug": "food-refund-policy", "title": "Kebijakan Refund Pesanan Makanan", "doc_type": "POLICY",
+     "category": "refund", "versions": [("food-refund-policy.md", "2.0", "2026-08-01")]},
+    {"slug": "food-delivery-policy", "title": "Kebijakan Pengantaran Makanan", "doc_type": "POLICY",
+     "category": "delivery", "versions": [("food-delivery-policy.md", "1.2", "2026-06-01")]},
+    {"slug": "food-cancellation-policy", "title": "Kebijakan Pembatalan Pesanan Makanan", "doc_type": "POLICY",
+     "category": "cancellation", "versions": [("food-cancellation-policy.md", "1.0", "2026-05-01")]},
+    {"slug": "food-faq", "title": "FAQ Pesan Makanan", "doc_type": "FAQ", "category": "general",
+     "versions": [("food-faq.md", "1.0", "2026-07-01")]},
 ]
 
 # Policy rule sets. "rules" are overrides on top of app.domain.policy.DEFAULT_RULES (the loader stores the
-# merged, complete rule set so the CMS shows every parameter). 3.1 = the engine defaults.
+# merged, complete rule set so the CMS shows every parameter). refund 3.1 and the food rule sets (refund_food
+# 2.0, cancellation_food 1.0) are the engine defaults.
 POLICY_RULES = [
     {"policy_key": "refund", "version_label": "3.0", "status": "INACTIVE", "linked": "refund-policy",
      "effective": "2026-03-01",
@@ -556,35 +563,47 @@ POLICY_RULES = [
      "effective": "2026-05-01", "rules": {}},
     {"policy_key": "payment", "version_label": "1.2", "status": "ACTIVE", "linked": "payment-faq",
      "effective": "2026-07-10", "rules": {}},
+    {"policy_key": "refund_food", "version_label": "2.0", "status": "ACTIVE", "linked": "food-refund-policy",
+     "effective": "2026-08-01", "rules": {}},
+    {"policy_key": "cancellation_food", "version_label": "1.0", "status": "ACTIVE",
+     "linked": "food-cancellation-policy", "effective": "2026-05-01", "rules": {}},
 ]
 
 
 # ------------------------------------------------------------------------------------------------
 # Pure helpers: what an order spec becomes in the database (used by both loaders and the data sheets)
 # ------------------------------------------------------------------------------------------------
-_PAYMENT_LABELS = {"EWALLET": "dompet digital", "CARD": "kartu kredit/debit", "BANK_TRANSFER": "Virtual Account"}
-_EVENT_RANK = {"ORDER_CREATED": 0, "PAYMENT_CONFIRMED": 1, "SELLER_PROCESSING": 2, "SHIPPED": 3, "IN_TRANSIT": 4,
-               "DELIVERY_FAILED": 4, "OUT_FOR_DELIVERY": 5, "DELIVERED": 6, "CANCELLED": 7, "REFUND_ISSUED": 8,
-               "COMPLETED": 9}
+_PAYMENT_LABELS = PAYMENT_LABELS  # "Pembayaran via <label> berhasil" (same wording as checkout)
+_EVENT_RANK = {"ORDER_CREATED": 0, "PAYMENT_CONFIRMED": 1, "SELLER_PROCESSING": 2, "RESTAURANT_ACCEPTED": 2,
+               "DRIVER_ASSIGNED": 3, "SHIPPED": 3, "PICKED_UP": 4, "IN_TRANSIT": 4, "DELIVERY_FAILED": 4,
+               "OUT_FOR_DELIVERY": 5, "DELIVERED": 6, "CANCELLED": 7, "REFUND_ISSUED": 8, "COMPLETED": 9}
 
 
 def courier(courier_id: str | None) -> dict[str, Any] | None:
     return next((c for c in COURIERS if c["id"] == courier_id), None)
 
 
+def vertical_of(o: dict[str, Any]) -> str:
+    """MARKET or FOOD (order specs without a vertical are marketplace orders)."""
+    return o.get("vertical", "MARKET")
+
+
 def order_lines(o: dict[str, Any]) -> list[dict[str, Any]]:
-    """Order lines in display order: {position, key, name, variant, sku, category, quantity, unit_price}."""
-    return [{"position": i, "key": it["key"], "name": it["name"], "variant": it["variant"], "sku": it["sku"],
-             "category": it["category"], "quantity": it["qty"], "unit_price": it["price"]}
+    """Order lines in display order: {position, key, product_id, name, variant, sku, category, quantity,
+    unit_price, notes}."""
+    return [{"position": i, "key": it["key"], "product_id": it.get("product"), "name": it["name"],
+             "variant": it["variant"], "sku": it["sku"], "category": it["category"], "quantity": it["qty"],
+             "unit_price": it["price"], "notes": it.get("notes")}
             for i, it in enumerate(o["items"])]
 
 
 def order_amounts(o: dict[str, Any]) -> dict[str, int]:
-    """total = subtotal + delivery_fee + service_fee - discount - shipping_discount."""
+    """total = subtotal + delivery_fee + service_fee - discount - shipping_discount (service fee per vertical)."""
     subtotal = sum(it["qty"] * it["price"] for it in o["items"])
     discount, shipping_discount = o.get("discount", 0), o.get("shipping_discount", 0)
-    total = subtotal + o["fee"] + SERVICE_FEE - discount - shipping_discount
-    return {"subtotal": subtotal, "delivery_fee": o["fee"], "service_fee": SERVICE_FEE, "discount": discount,
+    fee = service_fee(vertical_of(o))
+    total = subtotal + o["fee"] + fee - discount - shipping_discount
+    return {"subtotal": subtotal, "delivery_fee": o["fee"], "service_fee": fee, "discount": discount,
             "shipping_discount": shipping_discount, "total": total}
 
 
@@ -667,37 +686,49 @@ def order_payments(o: dict[str, Any]) -> list[dict[str, Any]]:
 
 def delivered_description(o: dict[str, Any]) -> str:
     ev = o.get("evidence") or {}
+    food = vertical_of(o) == "FOOD"
     if o.get("delivered_note"):
         return o["delivered_note"]
+    noun = "Pesanan" if food else "Paket"
     if ev.get("recipient"):
-        return f"Paket diterima oleh {ev['recipient']}" + (f" ({ev['relation']})" if ev.get("relation") else "")
-    return "Paket ditandai tiba oleh kurir"
+        return f"{noun} diterima oleh {ev['recipient']}" + (f" ({ev['relation']})" if ev.get("relation") else "")
+    return f"{noun} ditandai tiba oleh {'driver' if food else 'kurir'}"
+
+
+def shipped_at(o: dict[str, Any]) -> float | None:
+    """When the order left the store: handed to the logistics company (market) or picked up by the driver (food)."""
+    return o.get("shipped", o.get("picked"))
 
 
 def order_events(o: dict[str, Any]) -> list[tuple[float, str, str]]:
     """The order timeline as (minutes, event type, Indonesian description), oldest first."""
-    events: list[tuple[float, str, str]] = []
-    if o["method"] == "COD":
-        created = "Pesanan dibuat — bayar di tempat (COD)"
-    elif o["method"] == "BANK_TRANSFER":
-        created = "Pesanan dibuat, menunggu pembayaran Virtual Account"
-    else:
-        created = "Pesanan dibuat"
-    events.append((o["placed"], "ORDER_CREATED", created))
+    food = vertical_of(o) == "FOOD"
+    events: list[tuple[float, str, str]] = [(o["placed"], "ORDER_CREATED", created_description(vertical_of(o),
+                                                                                                o["method"]))]
     paid = paid_at(o)
     if paid is not None:
         attempt = len(o.get("failed_payments", []))
         events.append((paid, "PAYMENT_CONFIRMED", f"Pembayaran via {_PAYMENT_LABELS[o['method']]} berhasil"
                        + (f" (percobaan ke-{attempt + 1})" if attempt else "")))
-    if "packed" in o:
-        events.append((o["packed"], "SELLER_PROCESSING", "Penjual sedang mengemas pesanan"))
-    if "shipped" in o:
-        c = courier(o["courier"]) or {}
-        events.append((o["shipped"], "SHIPPED",
-                       f"Paket diserahkan ke {c.get('name')} ({c.get('service')}) — resi {o['tracking']}"))
-    events += [(m, "IN_TRANSIT", text) for m, text in o.get("transit", [])]
-    if "out" in o:
-        events.append((o["out"], "OUT_FOR_DELIVERY", "Kurir sedang menuju alamat Anda"))
+    if food:
+        if "accepted" in o:
+            events.append((o["accepted"], "RESTAURANT_ACCEPTED", "Restoran menerima pesanan"))
+        if "driver_at" in o:
+            events.append((o["driver_at"], "DRIVER_ASSIGNED", F.driver_description(o["courier"])))
+        if "picked" in o:
+            events.append((o["picked"], "PICKED_UP", "Driver mengambil pesanan"))
+        if "out" in o:
+            events.append((o["out"], "OUT_FOR_DELIVERY", "Driver sedang menuju alamat Anda"))
+    else:
+        if "packed" in o:
+            events.append((o["packed"], "SELLER_PROCESSING", "Penjual sedang mengemas pesanan"))
+        if "shipped" in o:
+            c = courier(o["courier"]) or {}
+            events.append((o["shipped"], "SHIPPED",
+                           f"Paket diserahkan ke {c.get('name')} ({c.get('service')}) — resi {o['tracking']}"))
+        events += [(m, "IN_TRANSIT", text) for m, text in o.get("transit", [])]
+        if "out" in o:
+            events.append((o["out"], "OUT_FOR_DELIVERY", "Kurir sedang menuju alamat Anda"))
     if "delivered" in o:
         events.append((o["delivered"], "DELIVERED", delivered_description(o)))
     events += [(m, etype, text) for m, etype, text in o.get("events", [])]
@@ -706,9 +737,11 @@ def order_events(o: dict[str, Any]) -> list[tuple[float, str, str]]:
         events.append((o["cancelled"], "CANCELLED", text))
     for r in order_refunds(o):
         if r["processed"] is not None:
-            label = REFUND_REASON_LABELS["id"].get(r["reason"], r["reason"])
+            label = refund_reason_label(r["reason"], vertical_of(o))
             events.append((r["processed"], "REFUND_ISSUED", f"Refund {rupiah(r['amount'])} diproses ({label})"))
     if "completed" in o:
-        events.append((o["completed"], "COMPLETED", "Pesanan selesai otomatis 7 hari setelah paket tiba"
-                       if o.get("completed_by") == "auto" else "Pembeli mengonfirmasi pesanan diterima"))
+        auto = ("Pesanan selesai otomatis 24 jam setelah pesanan tiba" if food
+                else "Pesanan selesai otomatis 7 hari setelah paket tiba")
+        events.append((o["completed"], "COMPLETED", auto if o.get("completed_by") == "auto"
+                       else "Pembeli mengonfirmasi pesanan diterima"))
     return sorted(events, key=lambda e: (e[0], _EVENT_RANK.get(e[1], 5)))

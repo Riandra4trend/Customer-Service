@@ -3,8 +3,10 @@
     uv run python -m app.seed.seed            # seed if empty
     uv run python -m app.seed.seed --reset    # wipe the dev database and reseed (refreshes relative times)
 
-The ``add_*`` helpers turn the order / voucher / case specs of ``app.seed.data`` (and the sample pack, which
-reuses them) into rows, so both packs are written the same way.
+The ``add_*`` helpers turn the store / product / order / voucher / case specs of ``app.seed.data`` (and the
+sample pack, which reuses them) into rows, so both packs are written the same way. A knowledge version whose
+ingestion fails (e.g. an embedding provider outage) is logged and left unpublished; the seed carries on and
+prints a summary instead of crashing.
 """
 
 from __future__ import annotations
@@ -35,6 +37,7 @@ from app.models import (
     Customer,
     DeliveryEvidence,
     Document,
+    DocumentVersion,
     KnowledgeCategory,
     Merchant,
     Order,
@@ -42,6 +45,8 @@ from app.models import (
     OrderItem,
     Payment,
     PolicyRuleSet,
+    ProcessingStatus,
+    Product,
     Refund,
     SystemState,
     User,
@@ -53,12 +58,15 @@ from app.seed import data as D
 log = logging.getLogger(__name__)
 KNOWLEDGE_DIR = Path(__file__).resolve().parent / "knowledge"
 SEED_KEY = "seed_version"
-SEED_VERSION = 2  # 2 = marketplace dataset
+SEED_VERSION = 3  # 2 = marketplace dataset, 3 = super app (marketplace + food delivery, catalogue)
 
 _EVENT_ACTORS = {"ORDER_CREATED": "customer", "SELLER_PROCESSING": "seller", "SHIPPED": "courier",
                  "IN_TRANSIT": "courier", "OUT_FOR_DELIVERY": "courier", "DELIVERED": "courier",
-                 "DELIVERY_FAILED": "courier"}
+                 "DELIVERY_FAILED": "courier", "RESTAURANT_ACCEPTED": "seller", "DRIVER_ASSIGNED": "system",
+                 "PICKED_UP": "courier"}
 _REQUESTERS = {"agent": "agent@cs.local", "supervisor": "supervisor@cs.local"}
+# Vertical of every store of both packs (voucher attempts carry the vertical of their cart).
+_STORE_VERTICALS = {m["id"]: m.get("vertical", "MARKET") for m in D.MERCHANTS}
 
 
 async def seed_all() -> bool:
@@ -92,13 +100,16 @@ def at(now: datetime, minutes: float | None) -> datetime | None:
 
 
 def policy_label_at(policy_key: str, when: datetime) -> str:
-    """The policy version that was in force at ``when`` (by the effective dates of D.POLICY_RULES)."""
+    """The policy version that was in force at ``when`` (by the effective dates of D.POLICY_RULES), labelled
+    like ``RuleSet.label`` ("refund-policy v3.1", "food-refund-policy v2.0")."""
+    from app.domain.policy import policy_label
+
     rows = sorted((r for r in D.POLICY_RULES if r["policy_key"] == policy_key), key=lambda r: r["effective"])
     label = rows[0]["version_label"] if rows else "default"
     for r in rows:
         if datetime.fromisoformat(r["effective"]).replace(tzinfo=UTC) <= when:
             label = r["version_label"]
-    return f"{policy_key}-policy v{label}"
+    return policy_label(policy_key, label)
 
 
 def add_customers(db: AsyncSession, customers: Iterable[Mapping[str, Any]], now: datetime) -> None:
@@ -111,35 +122,69 @@ def add_customers(db: AsyncSession, customers: Iterable[Mapping[str, Any]], now:
 
 def add_catalogue(db: AsyncSession, merchants: Iterable[Mapping[str, Any]],
                   couriers: Iterable[Mapping[str, Any]]) -> None:
+    """Stores / restaurants and couriers / drivers (flush before ``add_products``)."""
     for m in merchants:
-        db.add(Merchant(id=m["id"], name=m["name"], badge=m.get("badge"), city=m["city"], phone=m["phone"],
-                        rating=m["rating"]))
+        db.add(Merchant(id=m["id"], name=m["name"], vertical=m.get("vertical", "MARKET"), badge=m.get("badge"),
+                        city=m["city"], phone=m["phone"], rating=m["rating"], rating_count=m.get("rating_count", 0),
+                        description=m.get("description", ""), followers=m.get("followers", 0),
+                        cuisine=m.get("cuisine"), prep_minutes=m.get("prep_minutes"),
+                        distance_km=m.get("distance_km"), open_hours=m.get("open_hours"),
+                        position=m.get("position", 0)))
     for c in couriers:
-        db.add(Courier(id=c["id"], name=c["name"], code=c["code"], service=c["service"], phone=c["phone"],
-                       rating=c["rating"]))
+        db.add(Courier(id=c["id"], kind=c.get("kind", "LOGISTICS"), name=c["name"], code=c["code"],
+                       service=c["service"], phone=c["phone"], rating=c["rating"], vehicle=c.get("vehicle"),
+                       plate=c.get("plate"), city=c.get("city")))
+
+
+def catalogue_for(merchant_ids: Iterable[str]) -> list[dict[str, Any]]:
+    """The catalogue products (D.CATALOG) of these stores, in catalogue order."""
+    ids = set(merchant_ids)
+    return [p for p in D.CATALOG if p["merchant"] in ids]
+
+
+def add_products(db: AsyncSession, products: Iterable[Mapping[str, Any]], now: datetime) -> None:
+    """Catalogue products (their stores must exist). Positions follow the catalogue order per store; "baru"
+    (new) products are listed a few days ago, the rest weeks to months ago, so "newest" sorting is meaningful."""
+    positions: dict[str, int] = {}
+    for p in products:
+        position = positions[p["merchant"]] = positions.get(p["merchant"], 0) + 1
+        digits = int(p["id"].rsplit("-", 1)[1])
+        listed_days = 3 + digits % 5 if "baru" in p["tags"] else 30 + (digits * 7) % 240
+        db.add(Product(id=p["id"], merchant_id=p["merchant"], vertical=p["vertical"], name=p["name"],
+                       category=p["category"], section=p.get("section"), sku=p.get("sku"), price=p["price"],
+                       original_price=p.get("original_price"), description=p.get("description", ""),
+                       options=list(p.get("options", [])), stock=p.get("stock"), available=p.get("available", True),
+                       rating=p.get("rating", 0.0), rating_count=p.get("rating_count", 0),
+                       sold_count=p.get("sold_count", 0), tags=list(p.get("tags", [])), position=position,
+                       created_at=now - timedelta(days=listed_days), updated_at=now - timedelta(days=1)))
 
 
 async def add_order(db: AsyncSession, o: Mapping[str, Any], *, address: str, staff: Mapping[str, User],
                     now: datetime) -> Order:
     """Write one order spec: the order, its lines, timeline, payments, proof of delivery and refunds."""
+    from app.domain.policy import rules_key
+
     amounts = D.order_amounts(o)
+    vertical = D.vertical_of(o)
     order = Order(
-        id=o["id"], customer_id=o["customer"], merchant_id=o["merchant"], courier_id=o.get("courier"),
-        status=o["status"], tracking_number=o.get("tracking"), voucher_code=o.get("voucher"),
-        subtotal=amounts["subtotal"], delivery_fee=amounts["delivery_fee"], service_fee=amounts["service_fee"],
-        discount=amounts["discount"], shipping_discount=amounts["shipping_discount"], total=amounts["total"],
-        payment_method=o["method"], placed_at=at(now, o["placed"]), payment_due_at=at(now, D.payment_due(o)),
-        shipped_at=at(now, o.get("shipped")), eta_at=at(now, o.get("eta")), delivered_at=at(now, o.get("delivered")),
+        id=o["id"], customer_id=o["customer"], merchant_id=o["merchant"], vertical=vertical,
+        courier_id=o.get("courier"), status=o["status"], tracking_number=o.get("tracking"),
+        voucher_code=o.get("voucher"), subtotal=amounts["subtotal"], delivery_fee=amounts["delivery_fee"],
+        service_fee=amounts["service_fee"], discount=amounts["discount"],
+        shipping_discount=amounts["shipping_discount"], total=amounts["total"], payment_method=o["method"],
+        placed_at=at(now, o["placed"]), payment_due_at=at(now, D.payment_due(o)), shipped_at=at(now, D.shipped_at(o)),
+        eta_at=at(now, o.get("eta")), delivered_at=at(now, o.get("delivered")),
         completed_at=at(now, o.get("completed")), cancelled_at=at(now, o.get("cancelled")),
         cancellation_reason=o.get("cancel_reason"), delivery_address=o.get("address", address),
+        notes=o.get("notes"),
     )
     db.add(order)
     await db.flush()
     lines = {}
     for line in D.order_lines(o):
-        row = OrderItem(order_id=order.id, position=line["position"], name=line["name"], variant=line["variant"],
-                        sku=line["sku"], category=line["category"], quantity=line["quantity"],
-                        unit_price=line["unit_price"])
+        row = OrderItem(order_id=order.id, product_id=line["product_id"], position=line["position"],
+                        name=line["name"], variant=line["variant"], sku=line["sku"], category=line["category"],
+                        quantity=line["quantity"], unit_price=line["unit_price"], notes=line["notes"])
         db.add(row)
         lines[line["key"]] = row
     for minutes, etype, text in D.order_events(o):
@@ -177,7 +222,7 @@ async def add_order(db: AsyncSession, o: Mapping[str, Any], *, address: str, sta
         approver = None
         if done:
             approver = {"ai": "policy-engine", "system": None}.get(r["by"], requester)
-        key = "cancellation" if r["reason"] == "CANCELLATION" else "refund"
+        key = rules_key("cancellation" if r["reason"] == "CANCELLATION" else "refund", vertical)
         db.add(Refund(
             order_id=order.id, payment_id=main.id if main else None, customer_id=order.customer_id,
             amount=r["amount"], reason_code=r["reason"], reason_detail=r.get("detail"), status=r["status"],
@@ -194,8 +239,8 @@ async def add_order(db: AsyncSession, o: Mapping[str, Any], *, address: str, sta
 def add_vouchers(db: AsyncSession, vouchers: Iterable[Mapping[str, Any]], now: datetime) -> None:
     for v in vouchers:
         db.add(Voucher(
-            code=v["code"], title=v["title"], discount_type=v["discount_type"], discount_value=v["discount_value"],
-            max_discount=v.get("max_discount"), min_spend=v["min_spend"],
+            code=v["code"], title=v["title"], vertical=v.get("vertical"), discount_type=v["discount_type"],
+            discount_value=v["discount_value"], max_discount=v.get("max_discount"), min_spend=v["min_spend"],
             valid_from=now - timedelta(days=v.get("days_active", 14)),
             valid_until=now + timedelta(days=v["days_valid"]),
             merchant_ids=v.get("merchant_ids", []), payment_methods=v.get("payment_methods", []),
@@ -210,7 +255,8 @@ def add_voucher_attempts(db: AsyncSession, attempts: Iterable[tuple], orders: It
     for cust, code, subtotal, merchant, method, status, reason, minutes in attempts:
         order_id = next((o["id"] for o in orders if o["customer"] == cust and o.get("voucher") == code), None)
         db.add(VoucherAttempt(voucher_code=code, customer_id=cust, order_id=order_id if status == "APPLIED" else None,
-                              cart_subtotal=subtotal, merchant_id=merchant, payment_method=method, status=status,
+                              cart_subtotal=subtotal, merchant_id=merchant,
+                              vertical=_STORE_VERTICALS.get(merchant, "MARKET"), payment_method=method, status=status,
                               failure_reason=reason, attempted_at=now - timedelta(minutes=minutes)))
 
 
@@ -325,6 +371,8 @@ async def _seed_core() -> None:
         for slug, name, domain in D.CATEGORIES:
             db.add(KnowledgeCategory(slug=slug, name=name, domain=domain))
         await db.flush()
+        add_products(db, catalogue_for(m["id"] for m in D.MERCHANTS), now)
+        await db.flush()
         staff = {u.email: u for u in (await db.execute(select(User))).scalars()}
         addresses = {c["id"]: c["address"] for c in D.CUSTOMERS}
         for o in D.ORDERS:
@@ -338,6 +386,25 @@ async def _seed_core() -> None:
             await add_case(db, spec, customer=customers[spec["customer"]], staff=staff, now=now)
 
 
+async def processed_version(version_id: str) -> tuple[bool, str | None]:
+    """(READY?, error) of a knowledge version after its ingestion job ran."""
+    async with session_scope() as db:
+        version = await db.get(DocumentVersion, version_id)
+        if version is None:
+            return False, "version not found"
+        ready = version.processing_status == ProcessingStatus.READY
+        return ready, None if ready else (version.error or f"processing status {version.processing_status}")
+
+
+def log_knowledge_summary(pack: str, loaded: int, failed: list[str]) -> None:
+    if failed:
+        log.warning("%s knowledge: %d version(s) published, %d not published (ingestion failed): %s. Fix the "
+                    "cause (e.g. EMBEDDING_PROVIDER, quota) and reload with --reset, or reprocess them in the CMS.",
+                    pack, loaded, len(failed), "; ".join(failed))
+    else:
+        log.info("%s knowledge: %d version(s) published", pack, loaded)
+
+
 async def _seed_knowledge() -> None:
     from app.services import knowledge as ks
     from app.services.ingestion_worker import process_pending_jobs
@@ -348,6 +415,7 @@ async def _seed_knowledge() -> None:
     km = Actor(type="agent", id=users["KNOWLEDGE_MANAGER"].id, role="KNOWLEDGE_MANAGER", name="Kevin Knowledge")
     sup = Actor(type="agent", id=users["SUPERVISOR"].id, role="SUPERVISOR", name="Sari Supervisor")
 
+    loaded, failed = 0, []
     for doc in D.KNOWLEDGE:
         if doc["slug"] in existing:  # resumed run: already loaded
             continue
@@ -370,11 +438,18 @@ async def _seed_knowledge() -> None:
                 assert document is not None
                 requires_approval = document.requires_approval
             await process_pending_jobs()
+            ready, error = await processed_version(version_id)
+            if not ready:  # e.g. the embedding provider failed: keep the draft, carry on with the rest
+                log.warning("knowledge %s v%s (%s) was not published: %s", doc["slug"], label, filename, error)
+                failed.append(f"{doc['slug']} v{label}")
+                continue
             async with session_scope() as db:
                 if requires_approval:
                     await ks.submit_for_review(db, km, version_id)
                     await ks.approve(db, sup, version_id, "Sesuai dengan keputusan tim kebijakan")
                 await ks.publish(db, km, version_id, eff)
+            loaded += 1
+    log_knowledge_summary("base", loaded, failed)
 
 
 async def reset_and_seed() -> None:

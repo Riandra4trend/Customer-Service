@@ -28,22 +28,27 @@ from app.core.security import hash_password
 from app.db.session import session_scope
 from app.models import Compensation, Customer, Document, SystemState, User
 from app.seed import data as D
+from app.seed import food_data as F
 from app.seed.data import DAY, HOUR, item
 from app.seed.seed import (
     add_case,
     add_catalogue,
     add_customers,
     add_order,
+    add_products,
     add_voucher_attempts,
     add_vouchers,
+    catalogue_for,
+    log_knowledge_summary,
+    processed_version,
 )
 
 log = logging.getLogger(__name__)
 SAMPLE_DIR = BACKEND_DIR / "sample-data"
 KNOWLEDGE_DIR = SAMPLE_DIR / "knowledge"
 STATE_KEY = "sample_data_version"
-VERSION = 2  # 2 = marketplace dataset
-SERVICE_FEE = D.SERVICE_FEE  # same flat fee as the base seed
+VERSION = 3  # 2 = marketplace dataset, 3 = super app (marketplace + food delivery)
+SERVICE_FEE = D.SERVICE_FEE  # same flat fee as the base seed (marketplace orders; meals: D.FOOD_SERVICE_FEE)
 
 # Shared helpers (same shape as the base pack): totals, timeline, payments and refunds of an order spec.
 order_totals = D.order_totals
@@ -53,10 +58,12 @@ order_events = D.order_events
 order_payments = D.order_payments
 order_refunds = D.order_refunds
 
-# The base pack holds the 13 marketplace stores and every courier; the sample pack adds one store.
+# The base pack holds the 13 marketplace stores, the 10 restaurants and every courier and driver; the sample
+# pack adds one store (its catalogue products come with it).
 MERCHANTS = [
     {"id": "MER-14", "name": "Distro Kalcer Bandung", "badge": "STAR", "city": "Bandung", "phone": "022-5550-0114",
-     "rating": 4.7},
+     "rating": 4.7, "rating_count": 3_980, "followers": 22_700, "open_hours": "10.00–21.00", "position": 14,
+     "description": "Distro lokal Bandung: kemeja flanel, kaos grafis, hoodie dan aksesoris."},
 ]
 COURIERS: list[dict[str, Any]] = []
 
@@ -66,20 +73,23 @@ CUSTOMERS = [
      "city": "Jakarta", "address": "Jl. Wijaya I No. 21, Kebayoran Baru, Jakarta Selatan 12170", "language": "id",
      "age_days": 300,
      "note": "Cash-on-delivery refund to saldo akun, broken item: pick the item + photo, cancel a COD order, "
-             "refund status",
-     "note_id": "Refund COD ke saldo akun, barang pecah: pilih barang + foto, batalkan pesanan COD, status refund"},
+             "refund status, cash (Tunai) meal with a missing drink",
+     "note_id": "Refund COD ke saldo akun, barang pecah: pilih barang + foto, batalkan pesanan COD, status refund, "
+                "makanan bayar tunai dengan minuman kurang"},
     {"id": "CUS-2002", "name": "Dewi Anggraini", "email": "dewi@example.com", "phone": "081322233344",
      "tier": "PLATINUM", "city": "Jakarta", "address": "Jl. HR Rasuna Said Kav. 7, Setiabudi, Jakarta Selatan 12940",
      "language": "id", "age_days": 1100,
-     "note": "Package late by more than 2 days, Rp3.300.000 'not received' claim, refund waiting for a supervisor",
+     "note": "Package late by more than 2 days, Rp3.300.000 'not received' claim, refund waiting for a supervisor, "
+             "meal more than 45 minutes late, food-quality complaint after 12 hours",
      "note_id": "Paket terlambat lebih dari 2 hari, klaim paket tidak diterima Rp3.300.000, refund menunggu "
-                "supervisor"},
+                "supervisor, makanan terlambat lebih dari 45 menit, komplain kualitas makanan lewat 12 jam"},
     {"id": "CUS-2003", "name": "Fajar Nugroho", "email": "fajar@example.com", "phone": "085633344455",
      "tier": "REGULAR", "city": "Bandung", "address": "Jl. Riau No. 40, Bandung Wetan, Bandung 40115", "language": "id",
      "age_days": 200,
-     "note": "Failed e-wallet payments, 'charged twice' that is really two orders, voucher already used",
+     "note": "Failed e-wallet payments, 'charged twice' that is really two orders, voucher already used, food voucher "
+             "tried on a shopping cart",
      "note_id": "Pembayaran dompet digital gagal, 'terpotong dua kali' yang ternyata dua pesanan, voucher sudah "
-                "terpakai"},
+                "terpakai, voucher makanan dipakai di keranjang belanja"},
     {"id": "CUS-2004", "name": "Kevin Tan", "email": "kevin@example.com", "phone": "081244455566",
      "tier": "REGULAR", "city": "Surabaya", "address": "Jl. Raya Gubeng No. 18, Gubeng, Surabaya 60281",
      "language": "en", "age_days": 150,
@@ -99,7 +109,7 @@ CUSTOMERS = [
 ]
 
 # Same order spec as app.seed.data.ORDERS (see the key list there).
-ORDERS = [
+MARKET_ORDERS = [
     # --- Rudi -------------------------------------------------------------------------------------
     {"id": "ORD-50001", "customer": "CUS-2001", "merchant": "MER-10", "status": "DELIVERED", "method": "COD",
      "purpose": "Cash on delivery, one item missing: refund goes to saldo akun (nothing was paid online)",
@@ -309,11 +319,13 @@ ORDERS = [
      "purpose": "First order, virtual account not paid yet (so WELCOME25 still applies)",
      "items": [item("serum"), item("toner")], "fee": 17_000, "placed": -2 * HOUR, "eta": 4 * DAY},
 ]
+# Every order of the sample pack: the marketplace orders above, then the food orders (food_data, ORD-51001..).
+ORDERS = [*MARKET_ORDERS, *F.SAMPLE_FOOD_ORDERS]
 
 VOUCHERS = [
-    {"code": "SBYHEMAT", "title": "Hemat Rp15.000 di Arka Sport (min. belanja Rp200.000)", "discount_type": "FIXED",
-     "discount_value": 15_000, "min_spend": 200_000, "merchant_ids": ["MER-03"], "days_active": 15, "days_valid": 20,
-     "used_count": 268},
+    {"code": "SBYHEMAT", "title": "Hemat Rp15.000 di Arka Sport (min. belanja Rp200.000)", "vertical": "MARKET",
+     "discount_type": "FIXED", "discount_value": 15_000, "min_spend": 200_000, "merchant_ids": ["MER-03"],
+     "days_active": 15, "days_valid": 20, "used_count": 268},
 ]
 
 # (customer, code, cart_subtotal, merchant, payment_method, status, failure_reason, minutes_ago)
@@ -321,6 +333,8 @@ VOUCHER_ATTEMPTS = [
     ("CUS-2004", "GRATISONGKIR", 139_000, "MER-02", "EWALLET", "REJECTED", "QUOTA", 20),
     ("CUS-2004", "SBYHEMAT", 179_000, "MER-03", "CARD", "REJECTED", "MIN_SPEND", 6 * DAY),
     ("CUS-2003", "HEMAT50", 329_000, "MER-03", "EWALLET", "APPLIED", None, 10 * DAY),
+    ("CUS-2003", "ONGKIRFOOD", 78_000, "MER-30", "EWALLET", "APPLIED", None, 5 * DAY + 3 * HOUR),
+    ("CUS-2003", "MAKANHEMAT", 95_000, "MER-11", "EWALLET", "REJECTED", "VERTICAL", 1 * DAY),
 ]
 
 COMPENSATIONS = [
@@ -348,17 +362,17 @@ CASES = [
      "next_step": "Supervisor menyetujui refund Rp867.000 (di atas batas agen Rp500.000)",
      "note": "Foto dari pelanggan cocok dengan klaim. Refund Rp867.000 sudah dibuat dan menunggu persetujuan "
              "supervisor karena melebihi batas agen Rp500.000.",
-     "messages": [(-200, "customer", "Pesanan ORD-50013 salah kirim. Saya pesan 3 jaket warna hitam, yang datang "
-                                     "navy semua."),
-                  (-199, "ai", "Mohon maaf atas kendalanya, Kak Dewi. Nilai klaim ini perlu ditinjau oleh tim kami, "
-                               "jadi saya teruskan ke agen customer service beserta detail pesanannya."),
+     "messages": [(-200, "customer", ("Pesanan ORD-50013 salah kirim. Saya pesan 3 jaket warna hitam, yang datang "
+                                      "navy semua.")),
+                  (-199, "ai", ("Mohon maaf atas kendalanya, Kak Dewi. Nilai klaim ini perlu ditinjau oleh tim kami, "
+                                "jadi saya teruskan ke agen customer service beserta detail pesanannya.")),
                   (-199, "system", "Percakapan diteruskan ke tim customer service. Nomor kasus: CS-SMP001."),
                   (-192, "system", "Dimas dari tim customer service telah bergabung dalam percakapan."),
-                  (-190, "agent", "Halo Kak Dewi, saya Dimas. Boleh dikirim foto jaket yang diterima beserta label "
-                                  "warnanya?"),
+                  (-190, "agent", ("Halo Kak Dewi, saya Dimas. Boleh dikirim foto jaket yang diterima beserta label "
+                                   "warnanya?")),
                   (-187, "customer", "Sudah saya kirim fotonya ya, Kak."),
-                  (-185, "agent", "Terima kasih, Kak. Fotonya sesuai dengan klaim. Refund Rp867.000 sudah saya ajukan "
-                                  "dan sedang menunggu persetujuan supervisor. Saya kabari lagi di sini.")]},
+                  (-185, "agent", ("Terima kasih, Kak. Fotonya sesuai dengan klaim. Refund Rp867.000 sudah saya ajukan "
+                                   "dan sedang menunggu persetujuan supervisor. Saya kabari lagi di sini."))]},
     {"reference": "CS-SMP002", "customer": "CUS-2005", "order": "ORD-50044", "queue": "fraud_review",
      "priority": "high", "status": "OPEN", "intent": "ORDER_NOT_RECEIVED", "reason": "potential_fraud",
      "minutes_ago": 45, "conversation_status": "WAITING_FOR_AGENT", "sentiment": "neutral",
@@ -371,10 +385,10 @@ CASES = [
      "next_step": "Periksa foto dan GPS pengantaran bersama ekspedisi sebelum memutuskan",
      "risk": {"level": "high", "score": 1.15, "requires_review": True, "queue": "fraud_review",
               "signals": ["account_status=UNDER_REVIEW", "claim_rate_90d=0.50", "delivery_photo_at_12m"]},
-     "messages": [(-45, "customer", "Paket ORD-50044 statusnya sudah tiba tapi tidak pernah saya terima. Minta "
-                                    "refund."),
-                  (-44, "ai", "Terima kasih sudah melapor, Kak Hendra. Laporan Anda memerlukan peninjauan tambahan, "
-                              "jadi saya teruskan ke tim customer service."),
+     "messages": [(-45, "customer", ("Paket ORD-50044 statusnya sudah tiba tapi tidak pernah saya terima. Minta "
+                                     "refund.")),
+                  (-44, "ai", ("Terima kasih sudah melapor, Kak Hendra. Laporan Anda memerlukan peninjauan tambahan, "
+                               "jadi saya teruskan ke tim customer service.")),
                   (-44, "system", "Percakapan diteruskan ke tim customer service. Nomor kasus: CS-SMP002.")]},
     {"reference": "CS-SMP003", "customer": "CUS-2003", "order": "ORD-50022", "queue": "payment", "priority": "medium",
      "status": "RESOLVED", "intent": "DUPLICATE_PAYMENT", "reason": "customer_request", "minutes_ago": 5 * DAY - 20,
@@ -388,11 +402,11 @@ CASES = [
      "next_step": "Tidak ada; informasi sudah diberikan",
      "note": "Dana dari percobaan gagal hanya tertahan sementara dan kembali otomatis maksimal 1x24 jam. "
              "Pelanggan sudah dijelaskan.",
-     "messages": [(-5 * DAY + 20, "customer", "Saya coba bayar tiga kali gagal, tapi saldo dompet digital saya "
-                                             "berkurang. Mau bicara dengan agen."),
+     "messages": [(-5 * DAY + 20, "customer", ("Saya coba bayar tiga kali gagal, tapi saldo dompet digital saya "
+                                               "berkurang. Mau bicara dengan agen.")),
                   (-5 * DAY + 21, "system", "Percakapan diteruskan ke tim customer service. Nomor kasus: CS-SMP003."),
-                  (-5 * DAY + 28, "agent", "Halo Kak Fajar, saya Rina. Dana dari pembayaran yang gagal hanya "
-                                           "tertahan sementara dan kembali otomatis paling lambat 1x24 jam."),
+                  (-5 * DAY + 28, "agent", ("Halo Kak Fajar, saya Rina. Dana dari pembayaran yang gagal hanya "
+                                            "tertahan sementara dan kembali otomatis paling lambat 1x24 jam.")),
                   (-5 * DAY + 30, "customer", "Oke, terima kasih infonya."),
                   (-5 * DAY + 31, "system", "Kasus ditutup: informasi sudah diberikan.")]},
     {"reference": "CS-SMP004", "customer": "CUS-2004", "order": None, "queue": "voucher", "priority": "low",
@@ -404,10 +418,10 @@ CASES = [
      "facts": ["SBYHEMAT: Arka Sport only, minimum spend Rp200.000", "Cart subtotal Rp179.000"],
      "actions": ["Explained the minimum spend"], "next_step": "None; information provided",
      "messages": [(-6 * DAY, "customer", "Why was voucher SBYHEMAT rejected? I want to talk to an agent."),
-                  (-6 * DAY + 1, "system", "The conversation was passed to customer service. Case number: "
-                                           "CS-SMP004."),
-                  (-6 * DAY + 6, "agent", "Hi Kevin, this is Rina. SBYHEMAT is an Arka Sport voucher with a minimum "
-                                          "spend of Rp200.000, and your cart was Rp179.000 before shipping."),
+                  (-6 * DAY + 1, "system", ("The conversation was passed to customer service. Case number: "
+                                            "CS-SMP004.")),
+                  (-6 * DAY + 6, "agent", ("Hi Kevin, this is Rina. SBYHEMAT is an Arka Sport voucher with a minimum "
+                                           "spend of Rp200.000, and your cart was Rp179.000 before shipping.")),
                   (-6 * DAY + 9, "system", "Case closed: information provided.")]},
 ]
 
@@ -445,7 +459,9 @@ KNOWLEDGE = [
 # refund_method, queue + priority (case), conversation_status, order_status, voucher_condition (failed
 # condition, None = valid), cites / cites_version (a citation title / version), contains (text in the reply),
 # handoff_offered, internal_leak. Run them in this order on a fresh load:
-# every claim counts toward the customer's claim history, which the risk engine reads.
+# every claim counts toward the customer's claim history, which the risk engine reads (claim history is
+# judged per vertical, so the food scenarios F01.. never change the outcome of a marketplace scenario).
+# C01..C43 are marketplace scenarios; F01.. are food delivery scenarios ("vertical": "FOOD").
 # ------------------------------------------------------------------------------------------------
 SCENARIOS: list[dict[str, Any]] = [
     # --- sample pack ------------------------------------------------------------------------------
@@ -801,6 +817,150 @@ SCENARIOS: list[dict[str, Any]] = [
      "expect_id": "Batal gratis: pesanan DIBATALKAN, Virtual Account dinonaktifkan dan tidak ada dana yang perlu "
                   "dikembalikan.",
      "outcome": {"decision": "FREE_CANCELLATION", "order_status": "CANCELLED", "refund": None}},
+    # --- food delivery (vertical FOOD) ----------------------------------------------------------------
+    {"id": "F01", "login": "budi@example.com", "order": "ORD-11001", "vertical": "FOOD",
+     "feature": "Food order on its way: driver and arrival time",
+     "feature_id": "Pesanan makanan sedang diantar: driver dan estimasi tiba",
+     "steps": ["Pesanan makanan ORD-11001 sudah sampai mana? Drivernya di mana?"],
+     "expect": "Status 'Pesanan sedang diantar' from Ayam Geprek Juara: driver Joko (Honda Beat, B 4821 KJT) is on "
+               "the way and the meal should arrive in about 10 minutes (time in WIB). Not late, so nothing to claim.",
+     "expect_id": "Status 'Pesanan sedang diantar' dari Ayam Geprek Juara: driver Joko (Honda Beat, B 4821 KJT) "
+                  "sedang menuju alamat, estimasi tiba sekitar 10 menit lagi (jam WIB). Belum terlambat, jadi belum "
+                  "ada yang perlu diklaim.",
+     "outcome": {"decision": "ORDER_IN_PROGRESS", "order_status": "SHIPPED", "conversation_status": "AI_ACTIVE"}},
+    {"id": "F02", "login": "budi@example.com", "order": "ORD-11002", "vertical": "FOOD",
+     "feature": "Wrong menu item: instant refund", "feature_id": "Salah menu: refund instan",
+     "steps": ["Pesanan ORD-11002: ayam pop yang datang malah ayam goreng."],
+     "expect": "Refund Rp24.000 (1 x Ayam Pop) completes at once to the e-wallet; no photo needed for food claims "
+               "of Rp30.000 or less.",
+     "expect_id": "Refund Rp24.000 (1 x Ayam Pop) langsung diproses ke dompet digital; klaim makanan sampai "
+                  "Rp30.000 tidak perlu foto.",
+     "outcome": {"decision": "ELIGIBLE", "refund": 24_000, "refund_status": "COMPLETED",
+                 "refund_method": "ORIGINAL_PAYMENT"}},
+    {"id": "F03", "login": "budi@example.com", "order": "ORD-11003", "vertical": "FOOD",
+     "feature": "Spilled soup: photo required above Rp30.000", "feature_id": "Kuah tumpah: wajib foto di atas Rp30.000",
+     "steps": ["Kuah Bakso Urat Jumbo di pesanan ORD-11003 tumpah semua, kemasannya bocor.",
+               {"photo": "Ini foto baksonya"}],
+     "expect": "Claim for 1 x Bakso Urat Jumbo (Rp35.000): above Rp30.000, so the AI asks for a photo; after the photo "
+               "the refund of Rp35.000 completes at once (within the Rp75.000 food AI limit).",
+     "expect_id": "Klaim 1 x Bakso Urat Jumbo (Rp35.000): di atas Rp30.000 sehingga AI meminta foto; setelah foto "
+                  "dikirim refund Rp35.000 langsung diproses (di bawah batas AI makanan Rp75.000).",
+     "outcome": {"decision": "ELIGIBLE", "refund": 35_000, "refund_status": "COMPLETED",
+                 "refund_method": "ORIGINAL_PAYMENT"}},
+    {"id": "F04", "login": "budi@example.com", "order": "ORD-11004", "vertical": "FOOD",
+     "feature": "Meal marked delivered but not received", "feature_id": "Makanan ditandai tiba tapi tidak diterima",
+     "steps": ["Pesanan ORD-11004 statusnya sudah tiba tapi makanannya tidak saya terima.",
+               {"confirm": "Ajukan refund Rp59.000"}],
+     "expect": "Shows the order with 'Ajukan refund Rp59.000' / 'Bukan pesanan ini'; after confirming, the whole "
+               "order (Rp59.000 incl. delivery and service fee) is refunded at once to the e-wallet (no delivery "
+               "photo, nobody confirmed).",
+     "expect_id": "Menampilkan pesanan dengan tombol 'Ajukan refund Rp59.000' / 'Bukan pesanan ini'; setelah "
+                  "dikonfirmasi, seluruh pesanan (Rp59.000 termasuk ongkir dan biaya layanan) langsung dikembalikan "
+                  "ke dompet digital (tanpa foto pengantaran, tidak ada penerima).",
+     "outcome": {"decision": "ELIGIBLE", "refund": 59_000, "refund_status": "COMPLETED",
+                 "refund_method": "ORIGINAL_PAYMENT"}},
+    {"id": "F05", "login": "budi@example.com", "order": "ORD-11005", "vertical": "FOOD",
+     "feature": "Cancel while the restaurant has not accepted yet",
+     "feature_id": "Batal sebelum restoran menerima pesanan",
+     "steps": ["Tolong batalkan pesanan ORD-11005, saya salah pilih menu.", {"confirm": "Ya, batalkan"}],
+     "expect": "Free cancellation: after confirmation the order is CANCELLED and Rp82.500 goes back to the e-wallet.",
+     "expect_id": "Batal gratis: setelah konfirmasi pesanan DIBATALKAN dan Rp82.500 kembali ke dompet digital.",
+     "outcome": {"decision": "FREE_CANCELLATION", "order_status": "CANCELLED", "refund": 82_500,
+                 "refund_status": "COMPLETED"}},
+    {"id": "F06", "login": "budi@example.com", "order": "ORD-11006", "vertical": "FOOD",
+     "feature": "Cancellation refused while the restaurant is cooking",
+     "feature_id": "Pembatalan ditolak saat restoran memasak",
+     "steps": ["Saya mau batalkan pesanan ORD-11006."],
+     "expect": "Cannot be cancelled: the restaurant accepted the order 15 minutes ago (more than the 5-minute grace "
+               "period) and is cooking. Offers customer service (an agent can ask the restaurant).",
+     "expect_id": "Tidak bisa dibatalkan: restoran menerima pesanan 15 menit lalu (lewat 5 menit) dan sedang "
+                  "memasak. Ditawarkan menghubungi CS (agen bisa menanyakan ke restoran).",
+     "outcome": {"decision": "RESTAURANT_PREPARING", "order_status": "PROCESSING", "handoff_offered": True}},
+    {"id": "F07", "login": "budi@example.com", "order": None, "vertical": "FOOD",
+     "feature": "Food voucher minimum order", "feature_id": "Minimal pesanan voucher makanan",
+     "steps": ["Kenapa voucher ONGKIRFOOD tidak bisa dipakai?"],
+     "expect": "Finds the failed attempt and explains the minimum order: Rp40.000, the cart was Rp32.000.",
+     "expect_id": "Menemukan percobaan yang gagal dan menjelaskan minimal pesanan Rp40.000, keranjang Rp32.000.",
+     "outcome": {"voucher_condition": "MIN_SPEND"}},
+    {"id": "F08", "login": "siti@example.com", "order": "ORD-21001", "vertical": "FOOD",
+     "feature": "Office catering (high value): always a human", "feature_id": "Katering kantor (nilai besar): ke agen",
+     "steps": ["Nasi box di pesanan ORD-21001 kurang 3 kotak."],
+     "expect": "No automatic refund on a Rp1.012.500 food order (Rp500.000 or more): handed to the refund queue with "
+               "high priority; the agent asks for a photo.",
+     "expect_id": "Tidak ada refund otomatis untuk pesanan makanan Rp1.012.500 (Rp500.000 atau lebih): diteruskan ke "
+                  "antrean refund prioritas tinggi; agen meminta foto.",
+     "outcome": {"decision": "EVIDENCE_REQUIRED", "refund": None, "queue": "refund", "priority": "high",
+                 "conversation_status": "WAITING_FOR_AGENT"}},
+    {"id": "F09", "login": "andi@example.com", "order": "ORD-31001", "vertical": "FOOD",
+     "feature": "Disputed food delivery (photo + repeated claims)",
+     "feature_id": "Sengketa pengantaran makanan (foto + klaim berulang)",
+     "steps": ["Pesanan makanan ORD-31001 tidak pernah sampai padahal statusnya sudah tiba.",
+               {"confirm": "Ajukan refund"}],
+     "expect": "Policy allows Rp68.500, but two earlier 'not received' food refunds and a delivery photo 10 m from "
+               "the address send it to review: no refund, neutral 'additional review' wording, fraud_review queue.",
+     "expect_id": "Kebijakan mengizinkan Rp68.500, tetapi dua refund makanan 'tidak diterima' sebelumnya dan foto "
+                  "pengantaran 10 m dari alamat membuatnya ditinjau: tidak ada refund, bahasa netral 'peninjauan "
+                  "tambahan', antrean fraud_review.",
+     "outcome": {"decision": "ELIGIBLE", "refund": None, "queue": "fraud_review",
+                 "conversation_status": "WAITING_FOR_AGENT"}},
+    {"id": "F10", "login": "maya@example.com", "order": "ORD-41001", "vertical": "FOOD",
+     "feature": "English: a drink is missing", "feature_id": "Bahasa Inggris: minuman kurang",
+     "steps": ["Order ORD-41001: the Ocha Dingin is missing from my delivery."],
+     "expect": "Replies in English; refund Rp8.000 (1 x Ocha Dingin) completes at once to the e-wallet.",
+     "expect_id": "Dijawab dalam bahasa Inggris; refund Rp8.000 (1 x Ocha Dingin) langsung diproses ke dompet digital.",
+     "outcome": {"decision": "ELIGIBLE", "refund": 8_000, "refund_status": "COMPLETED",
+                 "refund_method": "ORIGINAL_PAYMENT"}},
+    {"id": "F11", "login": "rudi@example.com", "order": "ORD-51001", "vertical": "FOOD",
+     "feature": "Cash (Tunai) meal with a missing drink: refund to saldo akun",
+     "feature_id": "Makanan bayar tunai, minuman kurang: refund ke saldo akun",
+     "steps": ["Es jeruk di pesanan ORD-51001 tidak ada, padahal saya sudah bayar tunai ke driver."],
+     "expect": "Refund Rp9.000 (1 x Es Jeruk) completes at once to saldo akun, because a cash order has no online "
+               "payment to send the money back to.",
+     "expect_id": "Refund Rp9.000 (1 x Es Jeruk) langsung masuk ke saldo akun karena pesanan tunai tidak punya "
+                  "pembayaran online.",
+     "outcome": {"decision": "ELIGIBLE", "refund": 9_000, "refund_status": "COMPLETED",
+                 "refund_method": "WALLET_CREDIT"}},
+    {"id": "F12", "login": "dewi@example.com", "order": "ORD-51011", "vertical": "FOOD",
+     "feature": "Meal severely late (45 minutes or more past the ETA)",
+     "feature_id": "Makanan terlambat parah (45 menit atau lebih)",
+     "steps": ["Pesanan makanan ORD-51011 belum datang juga, sudah lewat lebih dari satu jam dari estimasi."],
+     "expect": "More than 45 minutes past the ETA: handed to a human (delivery queue, high priority) to check with "
+               "the driver and the restaurant; a compensation may follow (S&K Kompensasi).",
+     "expect_id": "Lewat lebih dari 45 menit dari estimasi: diteruskan ke agen (antrean pengiriman, prioritas tinggi) "
+                  "untuk dicek bersama driver dan restoran; kompensasi bisa diberikan sesuai S&K Kompensasi.",
+     "outcome": {"decision": "SEVERELY_LATE", "queue": "delivery", "priority": "high",
+                 "conversation_status": "WAITING_FOR_AGENT"}},
+    {"id": "F13", "login": "dewi@example.com", "order": "ORD-51012", "vertical": "FOOD",
+     "feature": "Food-quality complaint after the 12-hour window",
+     "feature_id": "Komplain kualitas makanan lewat 12 jam",
+     "steps": ["Gulai kambing di pesanan ORD-51012 rasanya sudah basi."],
+     "expect": "The meal arrived 14 hours ago: quality complaints (stale, cold, undercooked) close after 12 hours, so "
+               "no refund; offers customer service.",
+     "expect_id": "Makanan tiba 14 jam lalu: komplain kualitas (basi, dingin, kurang matang) hanya sampai 12 jam, jadi "
+                  "tidak ada refund; ditawarkan menghubungi CS.",
+     "outcome": {"decision": "OUTSIDE_CLAIM_WINDOW", "refund": None, "handoff_offered": True}},
+    {"id": "F14", "login": "fajar@example.com", "order": None, "vertical": "FOOD",
+     "feature": "Food voucher used on a shopping cart", "feature_id": "Voucher makanan dipakai di keranjang belanja",
+     "steps": ["Kenapa voucher MAKANHEMAT tidak bisa dipakai?"],
+     "expect": "Voucher card with the failed condition VERTICAL: MAKANHEMAT is only for food orders (the attempt was "
+               "a Kopi Tani Nusantara shopping cart).",
+     "expect_id": "Kartu voucher dengan syarat gagal VERTICAL: MAKANHEMAT khusus pesanan Makanan (percobaannya di "
+                  "keranjang belanja Kopi Tani Nusantara).",
+     "outcome": {"voucher_condition": "VERTICAL"}},
+    {"id": "F15", "login": "budi@example.com", "order": None, "vertical": "FOOD",
+     "feature": "Knowledge: food refund policy", "feature_id": "Basis pengetahuan: kebijakan refund makanan",
+     "steps": ["Berapa lama batas waktu komplain makanan basi?"],
+     "expect": "Cites 'Kebijakan Refund Pesanan Makanan': food-quality complaints within 12 hours of arrival.",
+     "expect_id": "Mengutip 'Kebijakan Refund Pesanan Makanan': komplain kualitas makanan paling lambat 12 jam sejak "
+                  "pesanan tiba.",
+     "outcome": {"cites": "Kebijakan Refund Pesanan Makanan", "contains": "12 jam"}},
+    {"id": "F16", "login": "putri@example.com", "order": None, "vertical": "FOOD",
+     "feature": "Knowledge: food delivery fee", "feature_id": "Basis pengetahuan: ongkos kirim makanan",
+     "steps": ["Berapa ongkos kirim pesanan makanan?"],
+     "expect": "Cites 'FAQ Pesan Makanan': Rp8.000 for the first 3 km, Rp2.500 per km above, at most Rp25.000.",
+     "expect_id": "Mengutip 'FAQ Pesan Makanan': Rp8.000 untuk 3 km pertama, Rp2.500 per km berikutnya, maksimal "
+                  "Rp25.000.",
+     "outcome": {"cites": "FAQ Pesan Makanan", "contains": "Rp8.000"}},
 ]
 
 
@@ -845,6 +1005,7 @@ async def _load_core() -> None:
         add_catalogue(db, MERCHANTS, COURIERS)
         add_customers(db, CUSTOMERS, now)
         await db.flush()
+        add_products(db, catalogue_for(m["id"] for m in MERCHANTS), now)
         for c in CUSTOMERS:
             db.add(User(email=c["email"], name=c["name"], role="CUSTOMER", password_hash=pw, customer_id=c["id"]))
         await db.flush()
@@ -873,6 +1034,7 @@ async def _load_knowledge() -> None:
     km = Actor(type="agent", id=users["KNOWLEDGE_MANAGER"].id, role="KNOWLEDGE_MANAGER",
                name=users["KNOWLEDGE_MANAGER"].name)
     sup = Actor(type="agent", id=users["SUPERVISOR"].id, role="SUPERVISOR", name=users["SUPERVISOR"].name)
+    loaded, failed = 0, []
     for doc in KNOWLEDGE:
         if doc["slug"] in existing:  # resumed run: already loaded
             continue
@@ -885,6 +1047,11 @@ async def _load_knowledge() -> None:
                 effective_from=eff, slug=doc["slug"], tags=["sample-data"])
             version_id, document_id = v.id, d.id
         await process_pending_jobs()
+        ready, error = await processed_version(version_id)
+        if not ready:  # e.g. the embedding provider failed: keep the draft, carry on with the rest
+            log.warning("knowledge %s (%s) was not published: %s", doc["slug"], doc["file"], error)
+            failed.append(f"{doc['slug']} v{doc['version']}")
+            continue
         async with session_scope() as db:
             document = await db.get(Document, document_id)
             assert document is not None
@@ -892,6 +1059,8 @@ async def _load_knowledge() -> None:
                 await ks.submit_for_review(db, km, version_id)
                 await ks.approve(db, sup, version_id, "Data contoh untuk uji coba")
             await ks.publish(db, km, version_id, eff)
+        loaded += 1
+    log_knowledge_summary("sample pack", loaded, failed)
 
 
 async def _run(reset: bool) -> None:

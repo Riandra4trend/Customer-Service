@@ -1,9 +1,11 @@
 """Commerce gateway: the only code that reads or mutates orders, payments, refunds and credits.
 
-In production this wraps the marketplace's order, payment and logistics services (HTTP/gRPC). Here it is
+In production this wraps the super app's order, payment and logistics services (HTTP/gRPC). Here it is
 backed by local tables so the platform is runnable and testable end to end. Mutations are idempotent by
 key and are only reachable through authorized callers (``app.agent.tools``, which authorizes and audits,
-and the customer shop API for the buyer's own receipt confirmation).
+the customer shop API for the buyer's own receipt confirmation, and ``app.domain.checkout`` /
+``app.domain.simulator`` for ordering). Both verticals (MARKET parcels, FOOD meals) go through here; list
+helpers take an optional ``vertical`` filter.
 """
 
 from __future__ import annotations
@@ -16,7 +18,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import and_, case, func, or_, select
+from sqlalchemy import and_, case, func, or_, select, true, update
 from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
@@ -34,7 +36,9 @@ from app.models import (
     OrderItem,
     OrderStatus,
     Payment,
+    Product,
     Refund,
+    Vertical,
     Voucher,
     VoucherAttempt,
 )
@@ -46,6 +50,7 @@ WHOLE_ORDER_CLAIM_REASONS = ("NOT_RECEIVED",)  # these cover every line of the o
 DISPUTE_CASE_QUEUES = ("delivery", "refund", "fraud_review")
 CAPTURED_STATUSES = ("CAPTURED", "PARTIALLY_REFUNDED")
 
+# Marketplace wording (parcels). ``refund_reason_label`` picks the food wording for FOOD orders.
 REFUND_REASON_LABELS: dict[str, dict[str, str]] = {
     "id": {"WRONG_ITEM": "Barang salah kirim", "MISSING_ITEM": "Barang kurang", "DAMAGED_ITEM": "Barang rusak",
            "NOT_AS_DESCRIBED": "Tidak sesuai deskripsi", "NOT_RECEIVED": "Paket tidak diterima",
@@ -53,6 +58,15 @@ REFUND_REASON_LABELS: dict[str, dict[str, str]] = {
     "en": {"WRONG_ITEM": "Wrong item", "MISSING_ITEM": "Missing item", "DAMAGED_ITEM": "Damaged item",
            "NOT_AS_DESCRIBED": "Not as described", "NOT_RECEIVED": "Package not received",
            "CANCELLATION": "Order cancellation", "DUPLICATE_CHARGE": "Duplicate charge"},
+}
+REFUND_REASON_LABELS_FOOD: dict[str, dict[str, str]] = {
+    "id": {"WRONG_ITEM": "Salah menu", "MISSING_ITEM": "Menu kurang", "DAMAGED_ITEM": "Makanan tumpah atau rusak",
+           "NOT_AS_DESCRIBED": "Kualitas makanan", "NOT_RECEIVED": "Pesanan tidak diterima",
+           "CANCELLATION": "Pembatalan pesanan", "DUPLICATE_CHARGE": "Tagihan ganda"},
+    "en": {"WRONG_ITEM": "Wrong menu item", "MISSING_ITEM": "Missing menu item",
+           "DAMAGED_ITEM": "Spilled or damaged food", "NOT_AS_DESCRIBED": "Food quality",
+           "NOT_RECEIVED": "Order not received", "CANCELLATION": "Order cancellation",
+           "DUPLICATE_CHARGE": "Duplicate charge"},
 }
 
 # Customer "Pesanan Saya" tabs. "complaints" (Komplain) = orders with any refund other than the automatic
@@ -121,6 +135,28 @@ def order_tab(status: str) -> str | None:
     return next((tab for tab, statuses in ORDER_TABS.items() if status in statuses), None)
 
 
+def order_vertical(order: Order) -> str:
+    """MARKET or FOOD (rows written before verticals existed count as MARKET)."""
+    value = (getattr(order, "vertical", None) or Vertical.MARKET).upper()
+    return value if value in Vertical.ALL else Vertical.MARKET
+
+
+def normalize_vertical(vertical: str | None) -> str | None:
+    """A vertical filter: None or "all" = every vertical, else MARKET | FOOD (any case). ValueError otherwise."""
+    if vertical is None or not vertical.strip() or vertical.strip().lower() == "all":
+        return None
+    value = vertical.strip().upper()
+    if value not in Vertical.ALL:
+        raise ValueError(f"unknown vertical: {vertical}")
+    return value
+
+
+def refund_reason_label(reason: str, vertical: str | None = None, lang: str = "id") -> str:
+    """Localised refund reason ("Barang kurang" for a parcel, "Menu kurang" for a meal)."""
+    table = REFUND_REASON_LABELS_FOOD if (vertical or "").upper() == Vertical.FOOD else REFUND_REASON_LABELS
+    return table["id" if lang == "id" else "en"].get(reason, reason)
+
+
 # ------------------------------------------------------------------------------------------------
 # Reads
 # ------------------------------------------------------------------------------------------------
@@ -133,11 +169,14 @@ async def get_order(db: AsyncSession, order_id: str) -> Order | None:
 
 
 async def list_orders(db: AsyncSession, customer_id: str, limit: int = 10, *,
-                      statuses: Iterable[str] | None = None) -> list[Order]:
-    """The customer's orders, newest first, optionally restricted to some statuses."""
+                      statuses: Iterable[str] | None = None, vertical: str | None = None) -> list[Order]:
+    """The customer's orders, newest first, optionally restricted to some statuses and a vertical."""
     stmt = select(Order).where(Order.customer_id == customer_id)
     if statuses is not None:
         stmt = stmt.where(Order.status.in_(list(statuses)))
+    v = normalize_vertical(vertical)
+    if v is not None:
+        stmt = stmt.where(Order.vertical == v)
     return list((await db.execute(
         stmt.order_by(Order.placed_at.desc(), Order.id.desc()).limit(limit))).scalars().all())
 
@@ -197,18 +236,27 @@ def _tab_filter(customer_id: str, tab: str) -> ColumnElement[bool] | None:
     raise ValueError(f"unknown order tab: {tab}")
 
 
-async def page_orders(db: AsyncSession, customer_id: str, *, tab: str = "all", query: str | None = None,
-                      cursor: str | None = None, limit: int = 20) -> OrderPage:
-    """One page of the customer's orders (newest first) for a tab (``TAB_KEYS``) and an optional search.
-
-    Raises ValueError for an unknown tab or a malformed cursor.
-    """
+def _scope(customer_id: str, query: str | None, vertical: str | None) -> list[ColumnElement[bool]]:
     conds: list[ColumnElement[bool]] = [Order.customer_id == customer_id]
+    v = normalize_vertical(vertical)
+    if v is not None:
+        conds.append(Order.vertical == v)
+    if query and query.strip():
+        conds.append(_query_filter(query))
+    return conds
+
+
+async def page_orders(db: AsyncSession, customer_id: str, *, tab: str = "all", query: str | None = None,
+                      cursor: str | None = None, limit: int = 20, vertical: str | None = None) -> OrderPage:
+    """One page of the customer's orders (newest first) for a tab (``TAB_KEYS``), an optional search and an
+    optional vertical (None / "all" / MARKET / FOOD).
+
+    Raises ValueError for an unknown tab or vertical or a malformed cursor.
+    """
+    conds = _scope(customer_id, query, vertical)
     tab_cond = _tab_filter(customer_id, tab)
     if tab_cond is not None:
         conds.append(tab_cond)
-    if query and query.strip():
-        conds.append(_query_filter(query))
     if cursor:
         placed, order_id = decode_cursor(cursor)
         conds.append(or_(Order.placed_at < placed, and_(Order.placed_at == placed, Order.id < order_id)))
@@ -219,11 +267,10 @@ async def page_orders(db: AsyncSession, customer_id: str, *, tab: str = "all", q
     return OrderPage(rows, encode_cursor(rows[-1]) if more and rows else None)
 
 
-async def count_orders_by_tab(db: AsyncSession, customer_id: str, *, query: str | None = None) -> dict[str, int]:
-    """Counts for every key of ``TAB_KEYS`` (badges on the order tabs)."""
-    conds: list[ColumnElement[bool]] = [Order.customer_id == customer_id]
-    if query and query.strip():
-        conds.append(_query_filter(query))
+async def count_orders_by_tab(db: AsyncSession, customer_id: str, *, query: str | None = None,
+                              vertical: str | None = None) -> dict[str, int]:
+    """Counts for every key of ``TAB_KEYS`` (badges on the order tabs), optionally for one vertical."""
+    conds = _scope(customer_id, query, vertical)
     by_status = dict((await db.execute(
         select(Order.status, func.count()).where(*conds).group_by(Order.status))).tuples().all())
     counts = {"all": sum(by_status.values())}
@@ -243,6 +290,17 @@ async def get_merchants(db: AsyncSession, merchant_ids: Iterable[str]) -> dict[s
     if not ids:
         return {}
     return {m.id: m for m in (await db.execute(select(Merchant).where(Merchant.id.in_(ids)))).scalars()}
+
+
+async def get_product(db: AsyncSession, product_id: str) -> Product | None:
+    return await db.get(Product, product_id.strip().upper())
+
+
+async def get_products(db: AsyncSession, product_ids: Iterable[str | None]) -> dict[str, Product]:
+    ids = sorted({p.strip().upper() for p in product_ids if p})
+    if not ids:
+        return {}
+    return {p.id: p for p in (await db.execute(select(Product).where(Product.id.in_(ids)))).scalars()}
 
 
 async def get_courier(db: AsyncSession, courier_id: str | None) -> Courier | None:
@@ -399,6 +457,9 @@ def payment_overview(order: Order, payments: Sequence[Payment]) -> dict[str, Any
 
 @dataclass
 class CustomerStats:
+    """Order and claim history of a customer. With a ``vertical`` (see ``customer_stats``) the order and claim
+    counters only cover that vertical; account signals (age, open cases, failed payments) are account-wide."""
+
     order_count: int
     delivered_count: int  # orders that reached the buyer (DELIVERED or COMPLETED)
     disputes_90d: int  # max(claim refunds, dispute cases) in 90 days
@@ -411,6 +472,7 @@ class CustomerStats:
     not_received_90d: int = 0  # NOT_RECEIVED claim refunds in 90 days
     orders_90d: int = 0
     claims_30d_amount: int = 0  # active claim refunds (DISPUTE_REASONS) in 30 days
+    vertical: str | None = None  # None = account-wide
 
 
 def _count(cond: ColumnElement[bool]) -> Any:
@@ -421,24 +483,31 @@ def _sum(cond: ColumnElement[bool], value: Any) -> Any:
     return func.coalesce(func.sum(case((cond, value), else_=0)), 0)
 
 
-async def customer_stats(db: AsyncSession, customer: Customer) -> CustomerStats:
+async def customer_stats(db: AsyncSession, customer: Customer, vertical: str | None = None) -> CustomerStats:
+    """Account-wide stats, or (``vertical`` MARKET | FOOD) the claim history of one vertical: food orders are
+    frequent and cheap, parcels are not, so claim-frequency signals are judged within the order's vertical."""
     now = now_utc()
     d90, d30, d7 = now - timedelta(days=90), now - timedelta(days=30), now - timedelta(days=7)
+    v = normalize_vertical(vertical)
+    in_vertical = Order.vertical == v if v else true()
+    vertical_orders = select(Order.id).where(Order.customer_id == customer.id, in_vertical)
     orders = (await db.execute(select(
         func.count(), _count(Order.status.in_([OrderStatus.DELIVERED, OrderStatus.COMPLETED])),
         _count(Order.placed_at >= d90),
-    ).where(Order.customer_id == customer.id))).one()
+    ).where(Order.customer_id == customer.id, in_vertical))).one()
     active, claim = Refund.status.in_(ACTIVE_REFUND_STATUSES), Refund.reason_code.in_(DISPUTE_REASONS)
+    refund_scope = Refund.order_id.in_(vertical_orders) if v else true()
     refunds = (await db.execute(select(
         _count(and_(claim, Refund.created_at >= d90)),
         _count(and_(Refund.reason_code == "NOT_RECEIVED", Refund.created_at >= d90)),
         _count(and_(active, Refund.created_at >= d30)),
         _sum(and_(active, Refund.created_at >= d30), Refund.amount),
         _sum(and_(active, claim, Refund.created_at >= d30), Refund.amount),
-    ).where(Refund.customer_id == customer.id))).one()
+    ).where(Refund.customer_id == customer.id, refund_scope))).one()
     open_case = Case.status.in_(["OPEN", "ASSIGNED", "PENDING_CUSTOMER"])
+    case_scope = Case.order_id.in_(vertical_orders) if v else true()
     cases = (await db.execute(select(
-        _count(and_(Case.queue.in_(DISPUTE_CASE_QUEUES), Case.created_at >= d90)),
+        _count(and_(Case.queue.in_(DISPUTE_CASE_QUEUES), Case.created_at >= d90, case_scope)),
         _count(open_case), _count(and_(open_case, Case.queue == "fraud_review")),
     ).where(Case.customer_id == customer.id))).one()
     failed = (await db.execute(select(func.count()).select_from(Payment).where(
@@ -448,7 +517,7 @@ async def customer_stats(db: AsyncSession, customer: Customer) -> CustomerStats:
         disputes_90d=max(int(refunds[0]), int(cases[0])), not_received_90d=int(refunds[1]),
         refunds_30d_count=int(refunds[2]), refunds_30d_amount=int(refunds[3]), claims_30d_amount=int(refunds[4]),
         account_age_days=max(0, (now - customer.joined_at).days), open_cases=int(cases[1]),
-        open_fraud_reviews=int(cases[2]), failed_payments_7d=int(failed),
+        open_fraud_reviews=int(cases[2]), failed_payments_7d=int(failed), vertical=v,
     )
 
 
@@ -544,9 +613,9 @@ async def process_refund(db: AsyncSession, refund: Refund, payment: Payment | No
     if payment is not None:
         payment.refunded_amount = (payment.refunded_amount or 0) + refund.amount
         payment.status = "REFUNDED" if payment.refunded_amount >= payment.amount else "PARTIALLY_REFUNDED"
-    label = REFUND_REASON_LABELS["id"].get(refund.reason_code, refund.reason_code)
-    text = f"Refund {rupiah(refund.amount)} diproses ({label})"
     order = await db.get(Order, refund.order_id)
+    label = refund_reason_label(refund.reason_code, order_vertical(order) if order is not None else None)
+    text = f"Refund {rupiah(refund.amount)} diproses ({label})"
     if order is not None:
         add_order_event(db, order, OrderEventType.REFUND_ISSUED, text, "system")
     else:
@@ -564,16 +633,54 @@ def cancellation_description(reason: str | None) -> str:
     return f"Pesanan dibatalkan: {text}"[:255]
 
 
+async def release_voucher(db: AsyncSession, order: Order) -> bool:
+    """Give the voucher of a cancelled order back (its APPLIED attempt becomes RETURNED, the quota use is undone).
+
+    One checkout spends one voucher use even when it created several orders, so the voucher only comes back
+    once every order of that checkout that carries it is cancelled. Returns True when it was released.
+    """
+    code = order.voucher_code
+    if not code:
+        return False
+    group_ids = [order.id]
+    if order.client_request_id:
+        siblings = list((await db.execute(select(Order).where(
+            Order.customer_id == order.customer_id, Order.client_request_id == order.client_request_id,
+            Order.voucher_code == code, Order.id != order.id))).scalars())
+        if any(o.status != OrderStatus.CANCELLED for o in siblings):
+            return False
+        group_ids += [o.id for o in siblings]
+    attempt = (await db.execute(
+        select(VoucherAttempt).where(VoucherAttempt.customer_id == order.customer_id,
+                                     VoucherAttempt.voucher_code == code, VoucherAttempt.status == "APPLIED",
+                                     VoucherAttempt.order_id.in_(group_ids))
+        .order_by(VoucherAttempt.attempted_at.desc()).limit(1))).scalar_one_or_none()
+    if attempt is None:
+        return False
+    attempt.status = "RETURNED"
+    await db.execute(update(Voucher).where(Voucher.code == code, Voucher.used_count > 0)
+                     .values(used_count=Voucher.used_count - 1))
+    await db.flush()
+    return True
+
+
+VOUCHER_RETURN_STATUSES = (OrderStatus.AWAITING_PAYMENT, OrderStatus.PAID)  # not processed by the seller yet
+VOUCHER_RETURN_ACTORS = ("seller", "system")  # cancelled by the seller / restaurant or by the system
+
+
 async def cancel_order(db: AsyncSession, *, order: Order, reason: str, actor_type: str, actor_id: str | None,
                        policy_version: str | None = None) -> tuple[Order, Refund | None, bool]:
     """Cancel the order. Returns (order, refund, changed).
 
     A pending virtual account is voided (nothing to refund), captured online payments are refunded in full
-    to the original method, and COD orders have nothing captured. Policy is checked by the caller.
+    to the original method, and COD orders have nothing captured. A voucher comes back when the order is
+    cancelled before the seller or restaurant processed it, or by the seller / system (S&K Voucher). Policy is
+    checked by the caller.
     """
     if order.status == OrderStatus.CANCELLED:
         refund = await find_refund_by_key(db, f"cancel:{order.id}")
         return order, refund, False
+    before = order.status
     order.status = OrderStatus.CANCELLED
     order.cancelled_at = now_utc()
     order.cancellation_reason = reason[:255]
@@ -583,6 +690,8 @@ async def cancel_order(db: AsyncSession, *, order: Order, reason: str, actor_typ
         if p.status == "PENDING":
             p.status = "VOIDED"
     await db.flush()
+    if before in VOUCHER_RETURN_STATUSES or actor_type in VOUCHER_RETURN_ACTORS:
+        await release_voucher(db, order)
     refund = None
     captured = [p for p in payments if p.status in CAPTURED_STATUSES]
     if captured and order.payment_method != "COD":
